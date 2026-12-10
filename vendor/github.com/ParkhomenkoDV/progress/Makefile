@@ -6,7 +6,7 @@ BLUE   = \033[0;34m
 RESET  = \033[0m
 
 # Targets
-.PHONY: help vendor test bench prof run build
+.PHONY: help vendor test bench prof
 
 help:
 	@echo "Available commands:"
@@ -17,10 +17,8 @@ help:
 	@echo "  make test           - Run tests"
 	@echo "  make cover          - Run coverage"
 	@echo "  make bench          - Run benchmarks"
-	@echo "  make pprof          - Run profiling"
+	@echo "  make prof           - Run profiling"
 	@echo "  make doc            - Add documentation"
-	@echo "  make run            - Run program"
-	@echo "  make build          - Build program"
 	@echo "  make clean          - Clean project"
 
 vendor:
@@ -52,7 +50,7 @@ bench:
 	@echo "$(BLUE)Running benchmarks...$(RESET)"
 	go test ./... -bench=. -benchmem -benchtime 1s -count=1
 
-pprof:
+prof:
 	@echo "$(BLUE)Running profiling...$(RESET)"
 	go test -benchmem -benchtime 5s -count=5 -cpuprofile=cpu.out -memprofile=mem.out -trace=trace.out
 
@@ -63,7 +61,7 @@ mem: pprof
 	go tool pprof -http=:8082 mem.out
 
 trace: pprof
-	go tool trace -http=:8083 poster.go trace.out
+	go tool trace -http=:8083 progress.go trace.out
 
 race:
 	go test -race
@@ -71,20 +69,8 @@ race:
 doc:
 	go doc ./...
 
-run:
-	@echo "$(BLUE)Running project...$(RESET)"
-	go run progress.go
-
-build:
-	@echo "$(BLUE)Building project...$(RESET)"
-	go build -o progress progress.go 
-
 clear:
 	@echo "$(BLUE)Cleaning project...$(RESET)"
-	find . -type d -name "__pycache__" -exec rm -r {} +
-	find . -type d -name ".pytest_cache" -exec rm -r {} +
-	find . -type f -name "*.pyc" -delete
-	find . -type f -name "*.pyo" -delete
 	find . -type f -name "*.out" -delete
 	find . -type f -name "*.test" -delete
 	rm -rf .coverage htmlcov

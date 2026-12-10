@@ -11,16 +11,21 @@ import (
 	"time"
 )
 
+const (
+	clearLine   = "\033[2K\r" // Стирает текущую строку и возвращает курсор в ее начало
+	minInterval = 5 * time.Millisecond
+)
+
 type Bar struct {
-	Interval    time.Duration // Частота обновления
-	Description string        // Описание
-	Length      uint8         // Длина окна (0 - не отображать)
-	Total       uint64        // Общее количество единиц работы (0 – неизвестно)
-	done        uint64        // Количетсво готовых задач
-	errs        uint64        // Количество ошибок
-	ShowETA     bool          // Показывать оценочное время до завершения
-	ShowSpeed   bool          // Показывать скорость обработки (шт/сек)
-	Leave       bool          // Оставить прогресс после завершения
+	interval    time.Duration // Частота обновления
+	description string        // Описание
+	length      uint8         // Длина окна (0 - не отображать)
+	total       uint64        // Общее количество единиц работы (0 – неизвестно)
+	done        atomic.Uint64 // Количетсво готовых задач
+	errs        atomic.Uint64 // Количество ошибок
+	showETA     bool          // Показывать оценочное время до завершения
+	showSpeed   bool          // Показывать скорость обработки (шт/сек)
+	leave       bool          // Оставить прогресс после завершения
 }
 
 func New(
@@ -31,26 +36,24 @@ func New(
 	showETA, showSpeed, leave bool,
 ) *Bar {
 	return &Bar{
-		Interval:    interval.Abs(),
-		Description: description,
-		Length:      length,
-		Total:       total,
-		done:        0,
-		errs:        0,
-		ShowETA:     showETA,
-		ShowSpeed:   showSpeed,
-		Leave:       leave,
+		interval:    max(interval, minInterval),
+		description: description,
+		length:      length,
+		total:       total,
+		showETA:     showETA,
+		showSpeed:   showSpeed,
+		leave:       leave,
 	}
 }
 
 // Add увеличивает счётчик обработанных элементов на delta.
 func (b *Bar) Add(delta uint64) {
-	atomic.AddUint64(&b.done, delta)
+	b.done.Add(delta)
 }
 
 // AddError увеличивает счётчик ошибок на delta.
 func (b *Bar) AddError(delta uint64) {
-	atomic.AddUint64(&b.errs, delta)
+	b.errs.Add(delta)
 }
 
 // Start запускает прогресс-бар в фоне.
@@ -59,12 +62,10 @@ func (b *Bar) Start(ctx context.Context) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx) // контекст отмены
 
 	var wg sync.WaitGroup // ждун
-	wg.Add(1)
 
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		b.Show(ctx)
-	}()
+	})
 
 	return func() {
 		cancel()
@@ -74,19 +75,21 @@ func (b *Bar) Start(ctx context.Context) (stop func()) {
 
 // Show запускает периодический вывод прогресса выполнения.
 func (b *Bar) Show(ctx context.Context) {
-	ticker := time.NewTicker(b.Interval)
+	ticker := time.NewTicker(b.interval)
 	defer ticker.Stop()
 
-	prevDone := atomic.LoadUint64(&b.done)
+	prevDone := b.done.Load()
 	prevTime := time.Now()
 
 	defer func() {
-		if !b.Leave {
-			fmt.Fprint(os.Stdout, "\033[2K\r") // стираем строку
-		} else {
-			b.print(atomic.LoadUint64(&b.done), time.Now()) // выводим заполненный прогресс
-			fmt.Fprint(os.Stdout, "\n")                     // переходим на новую строку
+		if !b.leave {
+			fmt.Fprint(os.Stdout, clearLine) // стираем строку
+			return
 		}
+
+		done := b.done.Load()
+		fmt.Fprint(os.Stdout, b.format(done, b.errs.Load(), done, 0)) // выводим заполненный прогресс
+		fmt.Fprint(os.Stdout, "\n")                                   // переходим на новую строку
 	}()
 
 	// Выводим прогресс
@@ -95,28 +98,23 @@ func (b *Bar) Show(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			b.print(prevDone, prevTime)
+			fmt.Fprint(os.Stdout, b.format(b.done.Load(), b.errs.Load(), prevDone, time.Since(prevTime)))
 			// обновляем предыдущие значения после вывода
-			prevDone = atomic.LoadUint64(&b.done)
+			prevDone = b.done.Load()
 			prevTime = time.Now()
 		}
 	}
 }
 
-// print формирует и выводит строку прогресса.
-func (b *Bar) print(prevDone uint64, prevTime time.Time) {
-	now := time.Now()
-	dn := atomic.LoadUint64(&b.done)
-	err := atomic.LoadUint64(&b.errs)
-
+// format форматирует строку прогресса по единому снимку счетчиков.
+func (b *Bar) format(done, err, prevDone uint64, elapsed time.Duration) string {
 	// Очищаем текущую строку перед выводом, чтобы избежать артефактов.
-	var line string = fmt.Sprintf("\033[2K\r%s ", b.Description)
+	var line string = fmt.Sprintf(clearLine+"%s ", b.description)
 
-	if b.Total > 0 {
-		percent := float64(dn) / float64(b.Total)
-		line += fmt.Sprintf("%3.0f%% %s %d/%d ", percent*100, b.getLoad(percent), dn, b.Total)
+	if b.total > 0 {
+		line += fmt.Sprintf("%3d%% %s %d/%d ", min(done*100/b.total, 100), b.getLoad(done), done, b.total)
 	} else {
-		line += fmt.Sprintf("%d ", dn)
+		line += fmt.Sprintf("%d ", done)
 	}
 
 	// Счётчик ошибок
@@ -124,38 +122,35 @@ func (b *Bar) print(prevDone uint64, prevTime time.Time) {
 		line += fmt.Sprintf("❌ %d ", err)
 	}
 
+	rate := float64(done-prevDone) / elapsed.Seconds()
+	if elapsed < 0 || done <= prevDone || rate <= 0 { // время вспять, отсутсвие прогресса, деление на 0 дает неверное ETA
+		return line
+	}
+
 	// ETA (оценочное время до завершения)
-	if b.ShowETA && b.Total > 0 && dn > 0 && dn < b.Total {
-		elapsed := now.Sub(prevTime).Seconds()
-		if elapsed > 0 && dn > prevDone {
-			rate := float64(dn-prevDone) / elapsed
-			if rate > 0 {
-				remaining := float64(b.Total-dn) / rate
-				line += fmt.Sprintf("⏰ %s ", formatDuration(time.Duration(remaining*float64(time.Second))))
-			}
-		}
+	if b.showETA && b.total > 0 && done < b.total {
+		line += fmt.Sprintf("⏰ %s ", formatDuration(time.Duration(float64(b.total-done)/rate)))
 	}
 
 	// Скорость (it/sec)
-	if b.ShowSpeed {
-		elapsed := now.Sub(prevTime).Seconds()
-		if elapsed > 0 && dn > prevDone {
-			speed := float64(dn-prevDone) / elapsed
-			line += fmt.Sprintf("⚡️ %.1f it/s ", speed)
-		}
+	if b.showSpeed {
+		line += fmt.Sprintf("⚡️ %.1f it/s ", rate)
 	}
 
-	fmt.Fprint(os.Stdout, line)
+	return line
 }
 
 // getLoad - получение линии загрузки.
-func (b *Bar) getLoad(percent float64) string {
-	if b.Length == 0 {
+func (b *Bar) getLoad(done uint64) string {
+	if b.length == 0 || b.total == 0 {
 		return ""
 	}
-	done := int(percent * float64(b.Length))
-	extra := int(b.Length) - done
-	return "|" + strings.Repeat("-", done) + strings.Repeat(" ", extra) + "|"
+	length := uint64(b.length)
+	filled := length
+	if done < b.total {
+		filled = done * uint64(b.length) / b.total
+	}
+	return "|" + strings.Repeat("-", int(filled)) + strings.Repeat(" ", int(length-filled)) + "|"
 }
 
 // formatDuration форматирует длительность в удобочитаемый вид.
