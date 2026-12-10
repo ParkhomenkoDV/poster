@@ -13,7 +13,7 @@ func BenchmarkLogInfo(b *testing.B) {
 		fields: make(map[string]interface{}),
 	}
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		logger.Info("тестовое сообщение")
 	}
 }
@@ -26,7 +26,7 @@ func BenchmarkLogDebug(b *testing.B) {
 		fields: make(map[string]interface{}),
 	}
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		logger.Debug("отладочное сообщение")
 	}
 }
@@ -39,7 +39,7 @@ func BenchmarkLogError(b *testing.B) {
 		fields: make(map[string]interface{}),
 	}
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		logger.Error("сообщение об ошибке")
 	}
 }
@@ -53,7 +53,7 @@ func BenchmarkLogWithOneField(b *testing.B) {
 	}
 	fields := map[string]interface{}{"user_id": 12345}
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		logger.Info("сообщение с полем", fields)
 	}
 }
@@ -78,7 +78,7 @@ func BenchmarkLogWithTenFields(b *testing.B) {
 		"session_id": "xyz789",
 	}
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		logger.Info("сообщение с десятью полями", fields)
 	}
 }
@@ -92,7 +92,7 @@ func BenchmarkLogWithFieldsMerge(b *testing.B) {
 		fields: make(map[string]interface{}),
 	}
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		logger.Info("сообщение с несколькими источниками полей",
 			map[string]interface{}{"a": 1, "b": 2},
 			map[string]interface{}{"c": 3, "d": 4},
@@ -126,7 +126,7 @@ func BenchmarkLogWithCallerInfo(b *testing.B) {
 		fields: make(map[string]interface{}),
 	}
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		logger.Info("сообщение с caller")
 	}
 }
@@ -141,7 +141,7 @@ func BenchmarkLogNoOutput(b *testing.B) {
 		fields: make(map[string]interface{}),
 	}
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		logger.Info("сообщение без вывода")
 	}
 }
