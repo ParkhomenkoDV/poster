@@ -123,19 +123,3 @@ BenchmarkSendRequest/large-10                              36746             328
 Benchmark_saveResponse/indent-10                           43849             30072 ns/op            1754 B/op          7 allocs/op
 Benchmark_saveResponse/no-indent-10                        40638             27726 ns/op             312 B/op          4 allocs/op
 ```
-
-```
-goos: darwin
-goarch: arm64
-pkg: poster/internal/logger
-cpu: Apple M4
-BenchmarkLogInfo-10                      1877355               622.2 ns/op           777 B/op          7 allocs/op
-BenchmarkLogDebug-10                     1978218               686.7 ns/op           809 B/op          7 allocs/op
-BenchmarkLogError-10                     1931277               614.2 ns/op           809 B/op          7 allocs/op
-BenchmarkLogWithOneField-10              1567819               770.2 ns/op          1130 B/op          8 allocs/op
-BenchmarkLogWithTenFields-10              894157              1288 ns/op            1869 B/op         10 allocs/op
-BenchmarkLogWithFieldsMerge-10           1000000              1045 ns/op            1290 B/op          8 allocs/op
-BenchmarkLogParallel-10                  1655912               681.3 ns/op          1135 B/op          8 allocs/op
-BenchmarkLogWithCallerInfo-10            1951378               616.1 ns/op           809 B/op          7 allocs/op
-BenchmarkLogNoOutput-10                  2916187               424.8 ns/op           296 B/op          3 allocs/op
-```
