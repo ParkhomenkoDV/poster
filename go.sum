@@ -1,4 +1,4 @@
 github.com/ParkhomenkoDV/progress v1.2.3 h1:SodxGrRnesawG0QG74WpoQhZInM2/b2t7Mks+BiRQTU=
 github.com/ParkhomenkoDV/progress v1.2.3/go.mod h1:9lVihMztVdeIJH5I+8nhYdqRY/lpjl5E6JRVcMERUoE=
-github.com/goccy/go-json v0.10.6 h1:p8HrPJzOakx/mn/bQtjgNjdTcN+/S6FcG2CTtQOrHVU=
-github.com/goccy/go-json v0.10.6/go.mod h1:oq7eo15ShAhp70Anwd5lgX2pLfOS3QCiwU/PULtXL6M=
+github.com/goccy/go-json v0.12.0 h1:pD+oWouAiz4yruwXIt/iT+lOMeyhr1aTtxzaMP/RgVI=
+github.com/goccy/go-json v0.12.0/go.mod h1:3NdmfEkZlB7YI5UFw/qdFKq8XN1aiWR0YyRPWZNQltY=
