@@ -3,6 +3,7 @@ package logger
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -20,8 +21,7 @@ const capacity = 3
 type Level int
 
 const (
-	STDOUT Level = iota
-	DEBUG
+	DEBUG Level = iota
 	INFO
 	WARN
 	ERROR
@@ -30,13 +30,12 @@ const (
 )
 
 var levelNames = map[Level]string{
-	STDOUT: "STDOUT",
-	DEBUG:  "DEBUG",
-	INFO:   "INFO",
-	WARN:   "WARN",
-	ERROR:  "ERROR",
-	FATAL:  "FATAL",
-	NOLOG:  "NOLOG",
+	DEBUG: "DEBUG",
+	INFO:  "INFO",
+	WARN:  "WARN",
+	ERROR: "ERROR",
+	FATAL: "FATAL",
+	NOLOG: "NOLOG",
 }
 
 // Log = запись лога
@@ -73,8 +72,6 @@ func New(levelName string, outputFile string) (*Logger, error) {
 		level = INFO
 	case "debug":
 		level = DEBUG
-	case "stdout":
-		return &Logger{level: STDOUT, output: os.Stdout, fields: make(map[string]any, capacity)}, nil
 	default: // nolog
 		return &Logger{level: NOLOG, output: io.Discard, fields: nil}, nil
 	}
@@ -162,12 +159,8 @@ func (l *Logger) log(level Level, msg string, fields map[string]any) {
 	}
 
 	// Объединяем поля
-	for k, v := range l.fields {
-		entry.Fields[k] = v
-	}
-	for k, v := range fields {
-		entry.Fields[k] = v
-	}
+	maps.Copy(entry.Fields, l.fields)
+	maps.Copy(entry.Fields, fields)
 
 	l.mu.Lock()
 	defer l.mu.Unlock()

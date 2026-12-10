@@ -53,12 +53,6 @@ func TestNew(t *testing.T) {
 			wantError:  false,
 			wantLevel:  FATAL,
 		}, {
-			name:       "stdout уровень",
-			level:      "stdout",
-			outputFile: "",
-			wantError:  false,
-			wantLevel:  STDOUT,
-		}, {
 			name:       "несуществующий уровень (должен быть NOLOG)",
 			level:      "unknown",
 			outputFile: "",
@@ -631,37 +625,6 @@ func TestNoOutput(t *testing.T) {
 	logger.Info("сообщение без output")
 	logger.Warn("предупреждение без output")
 	logger.Error("ошибка без output")
-}
-
-// TestStdoutLevel проверяет специальный уровень STDOUT
-func TestStdoutLevel(t *testing.T) {
-	// Заменяем os.Stdout для тестирования
-	oldStdout := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-	defer func() { os.Stdout = oldStdout }()
-
-	logger, err := New("stdout", "")
-	if err != nil {
-		t.Fatalf("не удалось создать логгер с уровнем stdout: %v", err)
-	}
-
-	if logger.level != STDOUT {
-		t.Errorf("уровень = %v, ожидалось STDOUT", logger.level)
-	}
-
-	if logger.output != os.Stdout {
-		t.Errorf("output не установлен в os.Stdout")
-	}
-
-	// Восстанавливаем stdout и читаем вывод
-	logger.Info("тестовое сообщение в stdout")
-	w.Close()
-	output, _ := io.ReadAll(r)
-
-	if !strings.Contains(string(output), "тестовое сообщение в stdout") {
-		t.Error("сообщение не записано в stdout")
-	}
 }
 
 // TestNologLevel проверяет уровень NOLOG

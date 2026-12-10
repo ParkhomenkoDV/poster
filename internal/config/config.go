@@ -17,7 +17,7 @@ type Config struct {
 	Indent  bool   `doc:"Форматирование ответа"`
 	Timeout int    `doc:"Max время для ответа"`
 	Workers int    `doc:"Количество параллельных работников"`
-	Log     string `doc:"Уровень логирования ('', 'stdout', 'debug', 'info', 'warn', 'error')"`
+	Log     string `doc:"Уровень логирования ('', 'debug', 'info', 'warn', 'error')"`
 }
 
 func New() (*Config, error) {
