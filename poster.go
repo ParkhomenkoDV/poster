@@ -20,7 +20,7 @@ import (
 	json "github.com/goccy/go-json"
 )
 
-const MB = 1024 * 1024
+const KB = 1024
 
 // result содержит результат обработки файла
 type result struct {
@@ -123,9 +123,9 @@ func main() {
 	client := &http.Client{
 		Timeout: time.Duration(cfg.Timeout) * time.Second,
 		Transport: &http.Transport{
-			MaxIdleConns:        100, // Максимальное общее количество "бездействующих" (idle) соединений в пуле ко всем хостам.
-			MaxIdleConnsPerHost: 100, // Максимальное количество idle-соединений к одному конкретному хосту.
-			MaxConnsPerHost:     100, // Максимальное общее количество соединений к одному хосту (idle + active).
+			MaxIdleConns:        int(cfg.Workers), // Максимальное общее количество "бездействующих" (idle) соединений в пуле ко всем хостам.
+			MaxIdleConnsPerHost: int(cfg.Workers), // Максимальное количество idle-соединений к одному конкретному хосту.
+			MaxConnsPerHost:     int(cfg.Workers), // Максимальное общее количество соединений к одному хосту (idle + active).
 
 			IdleConnTimeout:       90 * time.Second, // Таймаут на неактивные соединения
 			ResponseHeaderTimeout: 30 * time.Second,
@@ -187,9 +187,9 @@ func post(
 
 	var wg sync.WaitGroup // Счётчик рабочих
 	// Запускаем рабочих
-	for i := 0; i < cfg.Workers; i++ {
+	for i := range cfg.Workers {
 		wg.Add(1)
-		go work(i, ctx, bar, client, cfg.URL, responsesDir, cfg.Indent,
+		go work(ctx, i, bar, client, cfg.URL, responsesDir, cfg.Indent,
 			tasks, resultChan, &wg, log) // счетчики
 	}
 
@@ -212,8 +212,8 @@ func post(
 
 // work - конвейерный обработчик
 func work(
-	id int,
 	ctx context.Context,
+	id int,
 	bar *progress.Bar,
 	client *http.Client,
 	url string,
@@ -226,8 +226,8 @@ func work(
 ) {
 	defer wg.Done()
 
-	// Локальный буфер для чтения файлов
-	buf := make([]byte, 0, 1*MB) // 1MB начальный размер
+	// Локальный буфер для чтения и записи файлов
+	readBuf := make([]byte, 0, 32*KB) // начальный размер
 
 	for fileDir := range taskChan {
 		select {
@@ -246,7 +246,7 @@ func work(
 		startTime := time.Now()
 
 		// Читаем файл
-		jsonData, fileSize, err := readFile(fileDir, &buf)
+		jsonData, fileSize, err := readFile(fileDir, &readBuf)
 		if err != nil {
 			resultChan <- result{
 				fileName: fileName,
@@ -338,7 +338,7 @@ func readFile(dir string, buf *[]byte) ([]byte, int64, error) {
 
 	// Расширяем буфер если нужно
 	if int64(cap(*buf)) < fileSize {
-		*buf = make([]byte, fileSize*2) // Увеличиваем с двойным запасом
+		*buf = make([]byte, fileSize)
 	}
 
 	// Читаем в пред-выделенный буфер
