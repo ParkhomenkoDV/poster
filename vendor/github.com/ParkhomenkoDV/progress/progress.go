@@ -17,15 +17,15 @@ const (
 )
 
 type Bar struct {
-	interval    time.Duration // Частота обновления
-	description string        // Описание
-	length      uint8         // Длина окна (0 - не отображать)
-	total       uint64        // Общее количество единиц работы (0 – неизвестно)
-	done        atomic.Uint64 // Количетсво готовых задач
-	errs        atomic.Uint64 // Количество ошибок
-	showETA     bool          // Показывать оценочное время до завершения
-	showSpeed   bool          // Показывать скорость обработки (шт/сек)
-	leave       bool          // Оставить прогресс после завершения
+	description string
+	interval    time.Duration
+	total       uint64
+	done        atomic.Uint64
+	errs        atomic.Uint64
+	length      uint8
+	showETA     bool
+	showSpeed   bool
+	leave       bool
 }
 
 func New(
