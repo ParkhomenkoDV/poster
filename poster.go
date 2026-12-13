@@ -46,6 +46,7 @@ func main() {
 		fmt.Printf("Ошибка инициализации логгера: %v\n", err)
 		os.Exit(1)
 	}
+	defer func() { _ = lgr.Close() }()
 	defer lgr.Info("Приложение завершено")
 
 	// Добавляем поля по умолчанию
