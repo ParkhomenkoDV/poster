@@ -9,8 +9,8 @@ help:
 	@echo "Available commands:"
 	@echo "  make vendor         - Make vendor"
 	@echo "  make install        - Install dependences"
-	@echo "  make format         - Format code (black, isort)"
-	@echo "  make lint           - Run linters (flake8, pylint)"
+	@echo "  make format         - Format code"
+	@echo "  make lint           - Run linters"
 	@echo "  make test           - Run tests"
 	@echo "  make cover          - Run coverage"
 	@echo "  make bench          - Run benchmarks"
@@ -67,9 +67,11 @@ trace: pprof
 	go tool trace -http=:8083 poster.go trace.out
 
 race:
+	@echo "$(BLUE)Data racing...$(RESET)"
 	go test -race
 
 doc:
+	@echo "$(BLUE)Documenting project...$(RESET)"
 	go doc ./...
 
 run:
