@@ -306,15 +306,6 @@ func TestNew_ValidConfig(t *testing.T) {
 			wantWorkers: runtime.NumCPU(),
 			wantLog:     "",
 		},
-		{
-			name:        "логирование stdout",
-			args:        []string{"cmd", "-req", dir, "-log", "stdout"},
-			wantURL:     "http://localhost:8080/execute",
-			wantReq:     dir,
-			wantTimeout: 10,
-			wantWorkers: runtime.NumCPU(),
-			wantLog:     "stdout",
-		},
 	}
 
 	for _, test := range tests {

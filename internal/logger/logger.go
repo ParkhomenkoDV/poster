@@ -1,6 +1,7 @@
 package logger
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"maps"
@@ -14,8 +15,13 @@ import (
 	json "github.com/goccy/go-json"
 )
 
-// Средняя емкость логгера
-const capacity = 3
+const (
+	KB            = 1024
+	capacity      = 3       // Средняя емкость логгера
+	logBufferSize = 64 * KB // Размер буфера файла лога
+)
+
+var logNewLine = []byte("\n") // Разделитель записи без аллокаций срочки
 
 // Level = уровень логирования
 type Level int
@@ -88,7 +94,7 @@ func New(levelName string, outputFile string) (*Logger, error) {
 
 	return &Logger{
 		level:  level,
-		output: output,
+		output: bufio.NewWriterSize(output, logBufferSize),
 		fields: make(map[string]any, capacity),
 	}, nil
 }
@@ -182,8 +188,49 @@ func (l *Logger) log(level Level, msg string, fields map[string]any) {
 			entry.Level,
 			msg)
 	} else {
-		fmt.Fprintln(l.output, string(data))
+		_, _ = l.output.Write(data)
+		_, _ = l.output.Write(logNewLine)
 	}
+}
+
+// Sync сбрасывает буфер лога в файл.
+// Возвращаемая ошибка - ошибка последней записи.
+// bufio хранит первую ошибку и больше не принимает записи.
+func (l *Logger) Sync() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if l.output == nil {
+		return nil
+	}
+
+	flusher, ok := l.output.(interface{ Flush() error })
+	if !ok {
+		return nil
+	}
+
+	return flusher.Flush()
+}
+
+// Close сбрасывает буфер и закрывает файл лога, если вывод поддерживает закрытие.
+// После Close записи уходят в никуда.
+func (l *Logger) Close() error {
+	err := l.Sync()
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	closer, ok := l.output.(io.Closer)
+	if !ok {
+		return err
+	}
+
+	l.output = io.Discard
+	if cerr := closer.Close(); err == nil {
+		err = cerr
+	}
+
+	return err
 }
 
 // Debug логирует отладочное сообщение
@@ -209,6 +256,7 @@ func (l *Logger) Error(msg string, fields ...map[string]any) {
 // Fatal логирует фатальную ошибку и завершает программу
 func (l *Logger) Fatal(msg string, fields ...map[string]any) {
 	l.log(FATAL, msg, mergeFields(fields))
+	_ = l.Sync()
 	os.Exit(1)
 }
 

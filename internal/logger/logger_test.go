@@ -109,8 +109,8 @@ func TestNew_FileCreation(t *testing.T) {
 		t.Fatalf("не удалось создать логгер: %v", err)
 	}
 	defer func() {
-		if closer, ok := logger.output.(io.Closer); ok {
-			closer.Close()
+		if err := logger.Close(); err != nil {
+			t.Errorf("закрытие лога: %v", err)
 		}
 	}()
 
@@ -121,6 +121,11 @@ func TestNew_FileCreation(t *testing.T) {
 
 	// Записываем тестовое сообщение
 	logger.Info("тестовое сообщение")
+
+	// Вывод буферизирован, поэтому до чтения его надо сбросить
+	if err := logger.Sync(); err != nil {
+		t.Fatalf("сброс буфера: %v", err)
+	}
 
 	// Проверяем содержимое файла
 	content, err := os.ReadFile(tempFile)
