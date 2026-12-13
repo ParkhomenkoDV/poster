@@ -4,13 +4,13 @@ goos: darwin
 goarch: arm64
 pkg: poster/internal/logger
 cpu: Apple M4
-BenchmarkLogInfo-10                      1984448               596.3 ns/op           825 B/op          8 allocs/op
-BenchmarkLogDebug-10                     1932962               605.4 ns/op           857 B/op          8 allocs/op
-BenchmarkLogError-10                     1998835               603.4 ns/op           857 B/op          8 allocs/op
-BenchmarkLogWithOneField-10              1341598               888.0 ns/op          1274 B/op         10 allocs/op
-BenchmarkLogWithTenFields-10              650427              1778 ns/op            2014 B/op         12 allocs/op
-BenchmarkLogWithFieldsMerge-10            824749              1433 ns/op            1435 B/op         10 allocs/op
-BenchmarkLogParallel-10                   979420              1177 ns/op            1276 B/op         10 allocs/op
-BenchmarkLogWithCallerInfo-10            2066271               578.1 ns/op           857 B/op          8 allocs/op
-BenchmarkLogNoOutput-10                  4356643               277.1 ns/op           296 B/op          3 allocs/op
+BenchmarkLogInfo-10                      1963886               604.3 ns/op           777 B/op          7 allocs/op
+BenchmarkLogDebug-10                     2001892               598.5 ns/op           809 B/op          7 allocs/op
+BenchmarkLogError-10                     2004452               598.6 ns/op           809 B/op          7 allocs/op
+BenchmarkLogWithOneField-10              1923366               621.9 ns/op          1130 B/op          8 allocs/op
+BenchmarkLogWithTenFields-10             1000000              1135 ns/op            1869 B/op         10 allocs/op
+BenchmarkLogWithFieldsMerge-10           1200650               999.5 ns/op          1290 B/op          8 allocs/op
+BenchmarkLogParallel-10                  1753888               661.7 ns/op          1135 B/op          8 allocs/op
+BenchmarkLogWithCallerInfo-10            1951092               611.9 ns/op           809 B/op          7 allocs/op
+BenchmarkLogNoOutput-10                  3001392               409.2 ns/op           296 B/op          3 allocs/op
 ```
