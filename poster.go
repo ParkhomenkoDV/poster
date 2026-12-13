@@ -64,7 +64,6 @@ func main() {
 	}()
 
 	lgr.LogAttrs(ctx, slog.LevelInfo, "Логгер инициализирован",
-		slog.String("level", cfg.Log),
 		slog.String("file", logFile),
 	)
 
