@@ -90,18 +90,18 @@ func BenchmarkLog_AddSource(b *testing.B) {
 // BenchmarkLog_Levels — стоимость записи на разных уровнях (фильтрация).
 func BenchmarkLog_Levels(b *testing.B) {
 	cases := []struct {
+		logFn    func(*slog.Logger)
 		name     string
 		logLevel string
-		logFn    func(*slog.Logger)
 	}{
-		{"Debug_at_Debug", "debug", func(l *slog.Logger) { l.Debug("m") }},
-		{"Info_at_Debug", "debug", func(l *slog.Logger) { l.Info("m") }},
-		{"Debug_at_Info_filtered", "info", func(l *slog.Logger) { l.Debug("m") }},
-		{"Info_at_Info", "info", func(l *slog.Logger) { l.Info("m") }},
-		{"Warn_at_Info", "info", func(l *slog.Logger) { l.Warn("m") }},
-		{"Error_at_Info", "info", func(l *slog.Logger) { l.Error("m") }},
-		{"Info_at_Warn_filtered", "warn", func(l *slog.Logger) { l.Info("m") }},
-		{"Error_at_Off_filtered", "off", func(l *slog.Logger) { l.Error("m") }},
+		{func(l *slog.Logger) { l.Debug("m") }, "Debug_at_Debug", "debug"},
+		{func(l *slog.Logger) { l.Info("m") }, "Info_at_Debug", "debug"},
+		{func(l *slog.Logger) { l.Debug("m") }, "Debug_at_Info_filtered", "info"},
+		{func(l *slog.Logger) { l.Info("m") }, "Info_at_Info", "info"},
+		{func(l *slog.Logger) { l.Warn("m") }, "Warn_at_Info", "info"},
+		{func(l *slog.Logger) { l.Error("m") }, "Error_at_Info", "info"},
+		{func(l *slog.Logger) { l.Info("m") }, "Info_at_Warn_filtered", "warn"},
+		{func(l *slog.Logger) { l.Error("m") }, "Error_at_Off_filtered", "off"},
 	}
 	for _, c := range cases {
 		b.Run(c.name, func(b *testing.B) {
