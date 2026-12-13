@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-var logLevels = []string{"stdout", "debug", "info", "warn", "error", ""}
+var logLevels = []string{"", "debug", "info", "warn", "error"}
 
 type Config struct {
 	URL     string `doc:"Адрес сервера"`
@@ -75,7 +75,7 @@ func parse() (*Config, error) {
 	log := flag.String(
 		"log",
 		"",
-		"Log level ('stdout', 'debug', 'info', 'warn', 'error', '')",
+		"Log level ('', 'debug', 'info', 'warn', 'error')",
 	)
 
 	flag.Parse()
