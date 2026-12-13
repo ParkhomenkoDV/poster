@@ -129,7 +129,11 @@ func (l *Logger) WithFields(fields map[string]any) *Logger {
 
 // log записывает сообщение
 func (l *Logger) log(level Level, msg string, fields map[string]any) {
-	if level < l.level {
+	l.mu.Lock()
+	minLevel, baseFields := l.level, l.fields
+	l.mu.Unlock()
+
+	if level < minLevel {
 		return
 	}
 
@@ -152,14 +156,14 @@ func (l *Logger) log(level Level, msg string, fields map[string]any) {
 		Timestamp: time.Now().UTC(),
 		Level:     levelNames[level],
 		Message:   msg,
-		Fields:    make(map[string]any, len(l.fields)+len(fields)),
+		Fields:    make(map[string]any, len(baseFields)+len(fields)),
 		File:      file,
 		Line:      line,
 		Function:  funcName,
 	}
 
 	// Объединяем поля
-	maps.Copy(entry.Fields, l.fields)
+	maps.Copy(entry.Fields, baseFields)
 	maps.Copy(entry.Fields, fields)
 
 	l.mu.Lock()
