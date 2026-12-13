@@ -33,6 +33,7 @@ format:
 	go fmt -s -w .
 
 field:
+	@echo "$(BLUE)Fielding code...$(RESET)"
 	fieldalignment -fix ./...
 
 lint:
