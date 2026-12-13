@@ -34,7 +34,7 @@ go run poster.go [-url <URL>] [-req <dir>] [-indent] [-timeout N] [-workers N] [
 `indent`    | Форматирование ответа              | `false`
 `timeout`   | Таймаут HTTP-запросов (секунды)    | `10`
 `workers`   | Количество параллельных воркеров   | `runtime.NumCPU()`
-`log`       | Уровень логирования (`debug`, `info`, `warn`, `error`, `fatal`) | `""` (не логировать)
+`log`       | Уровень логирования (`""`, `debug`, `info`, `warn`, `error`) | `""` (не логировать)
 
 3. Результат прогона находится в директории `responses`
 
@@ -51,11 +51,8 @@ poster/
 ├── internal/
 │   ├── config/
 │   │   └── config.go     # Конфигурация программы
-│   │   └── flags.go      # Флаги программы
 │   ├── logger/
 │   │   └── logger.go     # Логгер
-│   ├── progress/
-│   │   └── progress.go   # Прогресс бар
 ├── requests/             # Директория с запросами
 │   ├── 1.json
 │   ├── 2.json
@@ -106,20 +103,20 @@ goos: darwin
 goarch: arm64
 pkg: poster
 cpu: Apple M4
-BenchmarkReadFile/single/1KB-10                   136422              7544 ns/op             408 B/op          4 allocs/op
-BenchmarkReadFile/single/100KB-10                 120111             10188 ns/op             408 B/op          4 allocs/op
-BenchmarkReadFile/single/1MB-10                    41972             28740 ns/op             432 B/op          4 allocs/op
-BenchmarkReadFile/single/10MB-10                    2560            435876 ns/op            4504 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-512-10                  41545             29427 ns/op             433 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-1024-10                 40584             32630 ns/op             433 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-4096-10                 40244             29499 ns/op             434 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-16384-10                40749             29357 ns/op             433 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-65536-10                40393             29609 ns/op             433 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-1048576-10              40639             29525 ns/op             408 B/op          4 allocs/op
-BenchmarkReadFile/parallel-10                              51427             22868 ns/op             612 B/op          4 allocs/op
-BenchmarkSendRequest/small-10                              39906             30162 ns/op            8262 B/op         86 allocs/op
-BenchmarkSendRequest/medium-10                             39670             30121 ns/op           10109 B/op         90 allocs/op
-BenchmarkSendRequest/large-10                              34702             34357 ns/op           40854 B/op         99 allocs/op
-Benchmark_saveResponse/indent-10                           43777             30043 ns/op            1770 B/op          7 allocs/op
-Benchmark_saveResponse/no-indent-10                        45578             27625 ns/op             328 B/op          4 allocs/op
+BenchmarkReadFile/single/1KB-10                   157873              7566 ns/op             408 B/op          4 allocs/op
+BenchmarkReadFile/single/100KB-10                 117807             10322 ns/op             408 B/op          4 allocs/op
+BenchmarkReadFile/single/1MB-10                    40971             30756 ns/op             433 B/op          4 allocs/op
+BenchmarkReadFile/single/10MB-10                    2521            468348 ns/op            4567 B/op          4 allocs/op
+BenchmarkReadFile/buffer-sizes/cap-512-10                  40269             30195 ns/op             434 B/op          4 allocs/op
+BenchmarkReadFile/buffer-sizes/cap-1024-10                 40161             30518 ns/op             434 B/op          4 allocs/op
+BenchmarkReadFile/buffer-sizes/cap-4096-10                 40108             29763 ns/op             434 B/op          4 allocs/op
+BenchmarkReadFile/buffer-sizes/cap-16384-10                39710             30712 ns/op             434 B/op          4 allocs/op
+BenchmarkReadFile/buffer-sizes/cap-65536-10                39368             30156 ns/op             434 B/op          4 allocs/op
+BenchmarkReadFile/buffer-sizes/cap-1048576-10              39997             30091 ns/op             408 B/op          4 allocs/op
+BenchmarkReadFile/parallel-10                              50916             22778 ns/op             614 B/op          4 allocs/op
+BenchmarkSendRequest/small-10                              39940             29297 ns/op            8217 B/op         86 allocs/op
+BenchmarkSendRequest/medium-10                             39783             30068 ns/op           10109 B/op         90 allocs/op
+BenchmarkSendRequest/large-10                              33134             34793 ns/op           40885 B/op         99 allocs/op
+Benchmark_saveResponse/indent-10                           38046             28817 ns/op            1770 B/op          7 allocs/op
+Benchmark_saveResponse/no-indent-10                        42140             26645 ns/op             328 B/op          4 allocs/op
 ```

@@ -14,23 +14,7 @@ import (
 	"time"
 
 	"poster/internal/config"
-	"poster/internal/logger"
 )
-
-// noopLogger возвращает логгер, который ничего не пишет (или пишет в io.Discard)
-func noopLogger(t *testing.T) *logger.Logger {
-	t.Helper()
-	// Создаём логгер с уровнем "error" и файлом в TempDir, чтобы не засорять вывод
-	tmpDir := t.TempDir()
-	logPath := filepath.Join(tmpDir, "test.log")
-	l, err := logger.New("error", logPath)
-	if err != nil {
-		t.Fatalf("не удалось создать логгер: %v", err)
-	}
-	// Можно также переопределить вывод в io.Discard, если логгер поддерживает,
-	// но в текущей реализации он пишет в файл, что нормально.
-	return l
-}
 
 // TestReadFile проверяет чтение файлов.
 func TestReadFile(t *testing.T) {
@@ -258,7 +242,6 @@ func TestPostGracefulShutdown(t *testing.T) {
 		Workers: 4,
 		Log:     "error",
 	}
-	log := noopLogger(t)
 	client := &http.Client{Timeout: time.Duration(cfg.Timeout) * time.Second}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -266,7 +249,7 @@ func TestPostGracefulShutdown(t *testing.T) {
 	// Запускаем post в горутине
 	resultsChan := make(chan []result, 1)
 	go func() {
-		results := post(cfg, ctx, fileNames, reqDir, client, log) // ответы сохраняются в reqDir, но это не важно
+		results := post(cfg, ctx, fileNames, reqDir, client) // ответы сохраняются в reqDir, но это не важно
 		resultsChan <- results
 	}()
 

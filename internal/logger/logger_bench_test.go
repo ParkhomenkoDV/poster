@@ -1,147 +1,196 @@
 package logger
 
 import (
-	"io"
+	"log/slog"
+	"path/filepath"
 	"testing"
 )
 
-// BenchmarkLogInfo измеряет производительность логирования уровня Info без полей.
-func BenchmarkLogInfo(b *testing.B) {
-	logger := &Logger{
-		level:  DEBUG,
-		output: io.Discard,
-		fields: make(map[string]interface{}),
+// bLogger — вспомогательная функция: создаёт логгер и регистрирует закрытие.
+func bLogger(b *testing.B, level string, addSource bool) *slog.Logger {
+	b.Helper()
+	path := filepath.Join(b.TempDir(), "bench.log")
+	l, closeFn, err := New(level, path, addSource)
+	if err != nil {
+		b.Fatalf("New: %v", err)
 	}
-	b.ResetTimer()
-	for b.Loop() {
-		logger.Info("тестовое сообщение")
+	b.Cleanup(func() {
+		if err := closeFn(); err != nil {
+			b.Errorf("close: %v", err)
+		}
+	})
+	return l
+}
+
+// BenchmarkGetLevel — стоимость разбора имени уровня.
+func BenchmarkGetLevel(b *testing.B) {
+	levels := []string{"debug", "info", "warn", "warning", "error", "fatal", "off", "", "  INFO  "}
+	b.ReportAllocs()
+	for _, name := range levels {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				if _, err := getLevel(name); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
 
-// BenchmarkLogDebug измеряет производительность логирования уровня Debug без полей.
-func BenchmarkLogDebug(b *testing.B) {
-	logger := &Logger{
-		level:  DEBUG,
-		output: io.Discard,
-		fields: make(map[string]interface{}),
-	}
-	b.ResetTimer()
+// BenchmarkNew — стоимость создания логгера (открытие файла).
+func BenchmarkNew(b *testing.B) {
+	dir := b.TempDir()
+	path := filepath.Join(dir, "new.log")
+	b.ReportAllocs()
+
 	for b.Loop() {
-		logger.Debug("отладочное сообщение")
+		_, closeFn, err := New("info", path, false)
+		if err != nil {
+			b.Fatal(err)
+		}
+		_ = closeFn()
 	}
 }
 
-// BenchmarkLogError измеряет производительность логирования уровня Error без полей.
-func BenchmarkLogError(b *testing.B) {
-	logger := &Logger{
-		level:  DEBUG,
-		output: io.Discard,
-		fields: make(map[string]interface{}),
-	}
-	b.ResetTimer()
+// BenchmarkNew_Off — создание логгера с off (DiscardHandler, файл не открывается).
+func BenchmarkNew_Off(b *testing.B) {
+	b.ReportAllocs()
+
 	for b.Loop() {
-		logger.Error("сообщение об ошибке")
+		_, closeFn, err := New("off", "", false)
+		if err != nil {
+			b.Fatal(err)
+		}
+		_ = closeFn()
 	}
 }
 
-// BenchmarkLogWithOneField измеряет производительность логирования с одним полем.
-func BenchmarkLogWithOneField(b *testing.B) {
-	logger := &Logger{
-		level:  DEBUG,
-		output: io.Discard,
-		fields: make(map[string]interface{}),
+// BenchmarkLog_AddSource — влияние AddSource на стоимость записи.
+func BenchmarkLog_AddSource(b *testing.B) {
+	cases := []struct {
+		name      string
+		addSource bool
+	}{
+		{"NoSource", false},
+		{"WithSource", true},
 	}
-	fields := map[string]interface{}{"user_id": 12345}
-	b.ResetTimer()
-	for b.Loop() {
-		logger.Info("сообщение с полем", fields)
-	}
-}
-
-// BenchmarkLogWithTenFields измеряет производительность логирования с десятью полями.
-func BenchmarkLogWithTenFields(b *testing.B) {
-	logger := &Logger{
-		level:  DEBUG,
-		output: io.Discard,
-		fields: make(map[string]interface{}),
-	}
-	fields := map[string]interface{}{
-		"user_id":    12345,
-		"method":     "GET",
-		"path":       "/api/v1/test",
-		"status":     200,
-		"latency":    1.5,
-		"source":     "web",
-		"region":     "eu-west",
-		"version":    "v1.2.3",
-		"trace_id":   "abc123",
-		"session_id": "xyz789",
-	}
-	b.ResetTimer()
-	for b.Loop() {
-		logger.Info("сообщение с десятью полями", fields)
+	for _, c := range cases {
+		b.Run(c.name, func(b *testing.B) {
+			l := bLogger(b, "debug", c.addSource)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				l.Info("benchmark message", "key", "value", "n", i)
+			}
+		})
 	}
 }
 
-// BenchmarkLogWithFieldsMerge измеряет производительность логирования с объединением полей (несколько map).
-// Имитирует ситуацию, когда поля передаются в виде нескольких аргументов.
-func BenchmarkLogWithFieldsMerge(b *testing.B) {
-	logger := &Logger{
-		level:  DEBUG,
-		output: io.Discard,
-		fields: make(map[string]interface{}),
+// BenchmarkLog_Levels — стоимость записи на разных уровнях (фильтрация).
+func BenchmarkLog_Levels(b *testing.B) {
+	cases := []struct {
+		name     string
+		logLevel string
+		logFn    func(*slog.Logger)
+	}{
+		{"Debug_at_Debug", "debug", func(l *slog.Logger) { l.Debug("m") }},
+		{"Info_at_Debug", "debug", func(l *slog.Logger) { l.Info("m") }},
+		{"Debug_at_Info_filtered", "info", func(l *slog.Logger) { l.Debug("m") }},
+		{"Info_at_Info", "info", func(l *slog.Logger) { l.Info("m") }},
+		{"Warn_at_Info", "info", func(l *slog.Logger) { l.Warn("m") }},
+		{"Error_at_Info", "info", func(l *slog.Logger) { l.Error("m") }},
+		{"Info_at_Warn_filtered", "warn", func(l *slog.Logger) { l.Info("m") }},
+		{"Error_at_Off_filtered", "off", func(l *slog.Logger) { l.Error("m") }},
 	}
-	b.ResetTimer()
-	for b.Loop() {
-		logger.Info("сообщение с несколькими источниками полей",
-			map[string]interface{}{"a": 1, "b": 2},
-			map[string]interface{}{"c": 3, "d": 4},
-			map[string]interface{}{"e": 5, "f": 6},
-		)
+	for _, c := range cases {
+		b.Run(c.name, func(b *testing.B) {
+			l := bLogger(b, c.logLevel, false)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				c.logFn(l)
+			}
+		})
 	}
 }
 
-// BenchmarkLogParallel измеряет производительность при параллельном логировании из нескольких горутин.
-// Это показывает влияние мьютекса и конкуренции.
-func BenchmarkLogParallel(b *testing.B) {
-	logger := &Logger{
-		level:  DEBUG,
-		output: io.Discard,
-		fields: make(map[string]interface{}),
-	}
-	b.ResetTimer()
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			logger.Info("параллельное сообщение", map[string]interface{}{"goroutine": 0})
+// BenchmarkLog_WithAttrs — накладные расходы структурного логирования.
+func BenchmarkLog_WithAttrs(b *testing.B) {
+	l := bLogger(b, "info", false)
+	b.Run("Plain", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			l.Info("message", "k", "v")
+		}
+	})
+	b.Run("WithAttrs", func(b *testing.B) {
+		child := l.With("service", "api", "version", "1.0")
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			child.Info("message", "k", "v")
+		}
+	})
+	b.Run("WithGroup", func(b *testing.B) {
+		child := l.WithGroup("req").With("id", 42)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			child.Info("message", "k", "v")
 		}
 	})
 }
 
-// BenchmarkLogWithCallerInfo показывает накладные расходы на получение информации о caller.
-// В текущей реализации это происходит всегда, поэтому этот бенчмарк просто измеряет это.
-func BenchmarkLogWithCallerInfo(b *testing.B) {
-	logger := &Logger{
-		level:  DEBUG,
-		output: io.Discard,
-		fields: make(map[string]interface{}),
-	}
-	b.ResetTimer()
+// BenchmarkDiscard — базовая стоимость DiscardHandler (off).
+func BenchmarkDiscard(b *testing.B) {
+	l := slog.New(slog.DiscardHandler)
+	b.ReportAllocs()
+
 	for b.Loop() {
-		logger.Info("сообщение с caller")
+		l.Info("message", "k", "v")
 	}
 }
 
-// BenchmarkLogNoOutput проверяет, как быстро работает логгер, если вывод отсутствует (output == nil).
-// Это может произойти при уровне NOLOG, но там сразу выход.
-// Мы специально создаём логгер с output = nil, чтобы измерить только накладные расходы на формирование.
-func BenchmarkLogNoOutput(b *testing.B) {
-	logger := &Logger{
-		level:  DEBUG,
-		output: nil,
-		fields: make(map[string]interface{}),
-	}
+// BenchmarkLogParallel — конкурентная запись (файл общий, но хендлер потокобезопасен).
+func BenchmarkLogParallel(b *testing.B) {
+	l := bLogger(b, "info", false)
+	b.ReportAllocs()
 	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			l.Info("parallel message", "k", "v")
+		}
+	})
+}
+
+// BenchmarkClose — стоимость закрытия (sync.OnceValue).
+func BenchmarkClose(b *testing.B) {
+	dir := b.TempDir()
+	path := filepath.Join(dir, "close.log")
+	b.ReportAllocs()
+
 	for b.Loop() {
-		logger.Info("сообщение без вывода")
+		_, closeFn, err := New("info", path, false)
+		if err != nil {
+			b.Fatal(err)
+		}
+		_ = closeFn()
+	}
+}
+
+// BenchmarkCloseRepeated — повторный close (должен быть очень дешёвым).
+func BenchmarkCloseRepeated(b *testing.B) {
+	path := filepath.Join(b.TempDir(), "close.log")
+	_, closeFn, err := New("info", path, false)
+	if err != nil {
+		b.Fatal(err)
+	}
+	_ = closeFn() // первый вызов — реальное закрытие
+	b.ReportAllocs()
+
+	for b.Loop() {
+		_ = closeFn()
 	}
 }
