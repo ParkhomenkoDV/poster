@@ -301,7 +301,7 @@ func work(
 				responseSize: len(response),
 				duration:     totalDuration,
 				statusCode:   statusCode,
-				err:          fmt.Errorf("saving response: %v", err),
+				err:          fmt.Errorf("saving response: %v", saveErr),
 			}
 			bar.AddError(1)
 		} else {

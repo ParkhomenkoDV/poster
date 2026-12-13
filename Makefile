@@ -5,9 +5,6 @@ YELLOW = \033[0;33m
 BLUE   = \033[0;34m
 RESET  = \033[0m
 
-# Targets
-.PHONY: help vendor test bench prof run build
-
 help:
 	@echo "Available commands:"
 	@echo "  make vendor         - Make vendor"
@@ -34,6 +31,9 @@ install:
 format:
 	@echo "$(BLUE)Formatting code...$(RESET)"	
 	go fmt -s -w .
+
+field:
+	fieldalignment -fix ./...
 
 lint:
 	@echo "$(BLUE)Running linters...$(RESET)"	
@@ -81,10 +81,6 @@ build:
 
 clear:
 	@echo "$(BLUE)Cleaning project...$(RESET)"
-	find . -type d -name "__pycache__" -exec rm -r {} +
-	find . -type d -name ".pytest_cache" -exec rm -r {} +
-	find . -type f -name "*.pyc" -delete
-	find . -type f -name "*.pyo" -delete
 	find . -type f -name "*.out" -delete
 	find . -type f -name "*.test" -delete
 	rm -rf .coverage htmlcov

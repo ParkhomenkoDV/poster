@@ -14,10 +14,10 @@ var logLevels = []string{"stdout", "debug", "info", "warn", "error", ""}
 type Config struct {
 	URL     string `doc:"Адрес сервера"`
 	Req     string `doc:"Директория с запросами json"`
-	Indent  bool   `doc:"Форматирование ответа"`
+	Log     string `doc:"Уровень логирования ('', 'debug', 'info', 'warn', 'error')"`
 	Timeout int    `doc:"Max время для ответа"`
 	Workers int    `doc:"Количество параллельных работников"`
-	Log     string `doc:"Уровень логирования ('', 'debug', 'info', 'warn', 'error')"`
+	Indent  bool   `doc:"Форматирование ответа"`
 }
 
 func New() (*Config, error) {

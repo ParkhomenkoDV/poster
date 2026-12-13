@@ -13,13 +13,13 @@ func TestParseFlags(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		args        []string
 		wantURL     string
 		wantReq     string
-		wantIndent  bool
+		wantLog     string
+		args        []string
 		wantTimeout int
 		wantWorkers int
-		wantLog     string
+		wantIndent  bool
 	}{
 		{
 			name: "все флаги заданы",
@@ -281,12 +281,12 @@ func TestNew_ValidConfig(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		args        []string
 		wantURL     string
 		wantReq     string
+		wantLog     string
+		args        []string
 		wantTimeout int
 		wantWorkers int
-		wantLog     string
 	}{
 		{
 			name:        "все флаги заданы",

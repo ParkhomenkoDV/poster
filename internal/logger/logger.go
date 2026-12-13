@@ -41,20 +41,20 @@ var levelNames = map[Level]string{
 // Log = запись лога
 type Log struct {
 	Timestamp time.Time      `json:"timestamp"`
+	Fields    map[string]any `json:"fields,omitempty"`
 	Level     string         `json:"level"`
 	Message   string         `json:"message"`
-	Fields    map[string]any `json:"fields,omitempty"`
 	File      string         `json:"file,omitempty"`
-	Line      int            `json:"line,omitempty"`
 	Function  string         `json:"function,omitempty"`
+	Line      int            `json:"line,omitempty"`
 }
 
 // Logger основной логгер
 type Logger struct {
-	level  Level
 	output io.Writer
-	mu     sync.Mutex
 	fields map[string]any
+	level  Level
+	mu     sync.Mutex
 }
 
 // New создает новый логгер
@@ -223,9 +223,7 @@ func mergeFields(fields []map[string]any) map[string]any {
 
 		result := make(map[string]any, totalCapacity)
 		for _, f := range fields {
-			for k, v := range f {
-				result[k] = v
-			}
+			maps.Copy(result, f)
 		}
 		return result
 	}

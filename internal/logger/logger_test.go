@@ -278,8 +278,8 @@ func TestWithFields(t *testing.T) {
 // TestLogLevels проверяет все уровни логирования
 func TestLogLevels(t *testing.T) {
 	tests := []struct {
-		name    string
 		logFunc func(*Logger)
+		name    string
 		level   Level
 		want    bool
 	}{
