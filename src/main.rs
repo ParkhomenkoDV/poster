@@ -54,7 +54,7 @@ async fn main() -> ExitCode{
     watch_signals(ctx.clone());
 
     let report: Report = run(&cfg, files, responses, &ctx).await;
-    print("{}", report.summary());
+    print!("{}", report.summary());
 
     // Ошибка сброса stdout не на что не влияет: процесс завершается, писать уже некуда.
     if let Err(err) = std::io::stdout().flush() {
@@ -65,7 +65,7 @@ async fn main() -> ExitCode{
 
 fn fail_config(err: &ConfigError) -> ExitCode {
     eprintln! ("❌ (err)");
-    eprintln! ("(USAGE}");
+    eprintln! ("{USAGE}");
     ExitCode:: FAILURE
 }
 
