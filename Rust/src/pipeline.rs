@@ -117,8 +117,7 @@ pub(crate) fn responses_dir(req: &str) -> PathBuf {
 
 /// Файлы запросов в том же порядке, что и `filepath.Glob("<req>/*.json")` в версии на Go.
 pub(crate) fn list_requests(req: &str) -> Result<Vec<PathBuf>, String> {
-    let entries =
-        std::fs::read_dir(req).map_err(|err| format!("чтение директории {req}: {err}"))?;
+    let entries = std::fs::read_dir(req).map_err(|err| format!("чтение директории {req}: {err}"))?;
 
     let mut found: Vec<PathBuf> = Vec::new();
     for entry in entries {
@@ -342,9 +341,7 @@ async fn handle_file(
 
 #[cfg(test)]
 mod tests {
-    use std::env::temp_dir;
-
-use super::*;
+    use super::*;
 
     fn temp_dir(tag: &str) -> PathBuf {
         let stamp = std::time::SystemTime::now()
@@ -439,7 +436,7 @@ use super::*;
         let cfg = config(url.as_str(), req_dir.to_str().expect("путь в UTF-8"), 2);
 
         let report = run(&cfg, files, resp_dir.clone(), &CancellationToken::new()).await;
-        assert!(report.notes.is_empty(), "посторонние заметки: {report.notes:?}");
+        assert!(report.notes.is_empty(), "посторонние заметки: {:?}", report.notes);
         assert_eq!(report.outcomes.len(), 3);
         assert!(report.outcomes.iter().all(Outcome::is_success));
         for index in 1..=3 {
@@ -456,10 +453,10 @@ use super::*;
     }
 
     #[tokio::test]
-    async fn run_reports_invalid_json_without_sending(){
+    async fn run_reports_invalid_json_without_sending() {
         let req_dir = temp_dir("run-bad");
         let resp_dir = temp_dir("run-bad-resp");
-        let path = req_dir.join("broken.json")
+        let path = req_dir.join("broken.json");
         std::fs::write(&path, b"{\"a\":").expect("фикстура записана");
 
         // Порт, на котором никто не слушает: ушёл бы запрос — ошибка была бы другой.
@@ -562,7 +559,7 @@ use super::*;
                 let _ = stream.read(&mut probe);
                 let reply = format!(
                     "HTTP/1.1 {status} Response\r\nContent-Type: application/json\r\n\
-                        Content-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    Content-Length: {}\r\nConnection: close\r\n\r\n{}",
                     body.len(),
                     body
                 );

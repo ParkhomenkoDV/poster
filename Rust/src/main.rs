@@ -46,9 +46,8 @@ async fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     println!(
-        "POST: {} файлов {} | воркеров {} | ответы в {}",
-        files,
-        len(),
+        "POST: {} | файлов {} | воркеров {} | ответы в {}",
+        files.len(),
         cfg.url,
         cfg.workers,
         responses.display()
@@ -62,13 +61,13 @@ async fn main() -> ExitCode {
 
     // Ошибка сброса stdout не на что не влияет: процесс завершается, писать уже некуда.
     if let Err(err) = std::io::stdout().flush() {
-        eprintln!("❌ сброс стандартного вывода: {егг}");
+        eprintln!("❌ сброс стандартного вывода: {err}");
     }
     ExitCode::from(report.exit_code())
 }
 
 fn fail_config(err: &ConfigError) -> ExitCode {
-    eprintln!("❌ (err)");
+    eprintln!("❌ {err}");
     eprintln!("{USAGE}");
     ExitCode::FAILURE
 }
@@ -82,7 +81,7 @@ fn watch_signals(ctx: CancellationToken) {
 async fn wait_for_signal(ctx: &CancellationToken) {
     #[cfg(unix)]
     {
-        // SIGINT забирает ctrl_c: второй обработчик на тот же сигнал с ним конфликтует. let terminate async {
+        // SIGINT забирает ctrl_c: второй обработчик на тот же сигнал с ним конфликтует.
         let terminate = async {
             let stream = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate());
             match stream {

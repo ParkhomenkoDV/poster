@@ -5,6 +5,9 @@ YELLOW = \033[0;33m
 BLUE   = \033[0;34m
 RESET  = \033[0m
 
+RUST_DIR = Rust
+CARGO = cd $(RUST_DIR) && cargo
+
 help:
 	@echo "Available commands:"
 	@echo "  make vendor         - Make vendor"
@@ -21,14 +24,18 @@ help:
 	@echo "  make clean          - Clean project"
 
 upgrade:
-    rustup update
+	rustup update
 
 check:
-	cargo check --all-targets
+	@echo "$(BLUE)Checking Rust code...$(RESET)"
+	$(CARGO) check --all-targets
 
 vendor:
+	@echo "$(BLUE)Vendoring...$(RESET)"
 	go mod tidy
 	go mod vendor
+
+	$(CARGO) vendor
 
 install:
 	@echo "$(BLUE)Installing dependencies...$(RESET)"
@@ -50,7 +57,7 @@ test:
 	@echo "$(BLUE)Running tests...$(RESET)"
 	go test ./... -cover
 
-	cargo test
+	$(CARGO) test
 
 cover:
 	@echo "$(BLUE)Running coverage...$(RESET)"
@@ -90,11 +97,13 @@ build:
 	@echo "$(BLUE)Building project...$(RESET)"
 	go build -o poster poster.go
 
-	cargo build --release
+	$(CARGO) build --release
 
-clear:
+clean:
 	@echo "$(BLUE)Cleaning project...$(RESET)"
 	find . -type f -name "*.out" -delete
 	find . -type f -name "*.test" -delete
 	rm -rf .coverage htmlcov
 	go clean -testcache -modcache
+
+	$(CARGO) clean

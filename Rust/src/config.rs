@@ -94,10 +94,10 @@ fn take_value(
         return Ok(value);
     }
     let Some(value) = args.get(*index) else {
-        return Err(ConfigError(format!("--{name}: требует значение")));
+        return Err(ConfigError(format!("--{name}: требуется значение")));
     };
     if value.starts_with('-') {
-        return Err(ConfigError(format!("--{name}: требует значение")));
+        return Err(ConfigError(format!("--{name}: требуется значение")));
     }
     *index += 1;
     Ok(value.clone())
@@ -105,12 +105,12 @@ fn take_value(
 
 fn parse_u64(name: &str, raw: String) -> Result<u64, ConfigError> {
     raw.parse::<u64>()
-        .map_err(|_| ConfigError(format!("--{name}: ожидалось целое цисло, получено {raw:?}")))
+        .map_err(|_| ConfigError(format!("--{name}: ожидалось целое число, получено {raw:?}")))
 }
 
 fn parse_usize(name: &str, raw: String) -> Result<usize, ConfigError> {
     raw.parse::<usize>()
-        .map_err(|_| ConfigError(format!("--{name}: ожидалось целое цисло, получено {raw:?}")))
+        .map_err(|_| ConfigError(format!("--{name}: ожидалось целое число, получено {raw:?}")))
 }
 
 fn parse_bool(name: &str, raw: &str) -> Result<bool, ConfigError> {

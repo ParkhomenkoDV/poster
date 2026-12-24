@@ -12,9 +12,16 @@ serde = { version = "1", default-features = false, features = ["std"]}
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "fs", "io-util", "sync", "time", "signal"]}
 tokio-util = { version = "0.7", features = ["rt"] }
 
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+
 [profile.release]
 opt-level = 3
 lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
