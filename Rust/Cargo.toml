@@ -12,11 +12,13 @@ serde = { version = "1", default-features = false, features = ["std"]}
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "fs", "io-util", "sync", "time", "signal"]}
 tokio-util = { version = "0.7", features = ["rt"] }
 
-[source.crates-io]
-replace-with = "vendored-sources"
+[dev-dependencies]
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
 
-[source.vendored-sources]
-directory = "vendor"
+[[bench]]
+name = "main_bench_test"
+path = "src/main_bench_test.rs"
+harness = false
 
 [profile.release]
 opt-level = 3

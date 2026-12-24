@@ -339,4 +339,6 @@ async fn handle_file(
     outcome
 }
 
-
+#[cfg(test)]
+#[path="pipeline_test.rs"]
+mod tests;

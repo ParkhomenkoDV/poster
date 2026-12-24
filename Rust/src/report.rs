@@ -126,3 +126,7 @@ fn format_elapsed(elapsed: Duration) -> String {
         format!("{}.{:03}s", millis / 1_000, millis % 1_000)
     }
 }
+
+#[cfg(test)]
+#[path = "report_test.rs"]
+mod tests;

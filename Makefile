@@ -68,6 +68,8 @@ bench:
 	@echo "$(BLUE)Running benchmarks...$(RESET)"
 	go test ./... -bench=. -benchmem -benchtime 1s -count=1
 
+	$(CARGO) bench
+
 pprof:
 	@echo "$(BLUE)Running profiling...$(RESET)"
 	go test -benchmem -benchtime 5s -count=5 -cpuprofile=cpu.out -memprofile=mem.out -trace=trace.out

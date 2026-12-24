@@ -118,3 +118,7 @@ async fn write_all(path: &Path, payload: &[u8]) -> Result<(), String> {
         Err(_) => Err("запись прервана остановкой блокирующего пула".to_string()),
     }
 }
+
+#[cfg(test)]
+#[path = "session_test.rs"]
+mod tests;
