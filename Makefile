@@ -43,7 +43,9 @@ install:
 
 format:
 	@echo "$(BLUE)Formatting code...$(RESET)"
-	go fmt -s -w .
+	go fmt ./...
+
+	$(CARGO) fmt
 
 field:
 	@echo "$(BLUE)Fielding code...$(RESET)"

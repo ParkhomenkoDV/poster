@@ -2,7 +2,6 @@
 
 // Модули бинарного крейта подключаются целиком, поэтому часть их API здесь остаётся невостребованной.
 #[allow(dead_code)]
-
 use std::time::Duration;
 
 use criterion::{criterion_group, criterion_main, Criterion};

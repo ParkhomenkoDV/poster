@@ -1,7 +1,6 @@
 /// Замеры обхода директории запросов и сквозного прогона пулом воркеров.
 ///
 /// Подключается как модуль из `benches/poster_bench.rs`, поэтому видит `pub(crate)`-функции порта.
-
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -105,8 +104,8 @@ fn multi_thread_runtime(workers: usize) -> tokio::runtime::Runtime {
         .expect("многопоточный рантайм поднят")
 }
 
-fn json_object(size: usize) ->Vec<u8> {
-     format!(r#"{{"id":12345,"data":"{}"}}"#, "a".repeat(size)).into_bytes()
+fn json_object(size: usize) -> Vec<u8> {
+    format!(r#"{{"id":12345,"data":"{}"}}"#, "a".repeat(size)).into_bytes()
 }
 
 struct TempDir(PathBuf);
@@ -117,8 +116,10 @@ impl TempDir {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_nanos())
             .unwrap_or_default();
-        let base = std::env::temp_dir()
-            .join(format!("poster-rs-bench-{tag}-{}-{stamp}", std::process::id()));
+        let base = std::env::temp_dir().join(format!(
+            "poster-rs-bench-{tag}-{}-{stamp}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&base).expect("временная директория создана");
         Self(base)
     }
@@ -145,7 +146,9 @@ impl StubServer {
     fn start(status: u16, body: &'static [u8]) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("порт для заглушки свободен");
         let addr = listener.local_addr().expect("адрес заглушки известен");
-        listener.set_nonblocking(true).expect("accept переведён в неблокирующий режим");
+        listener
+            .set_nonblocking(true)
+            .expect("accept переведён в неблокирующий режим");
 
         let stop = Arc::new(AtomicBool::new(false));
         let accept_stop = Arc::clone(&stop);
@@ -225,7 +228,9 @@ fn serve_connection(mut stream: TcpStream, status: u16, body: &[u8], stop: Arc<A
 }
 
 fn find_head_end(buffer: &[u8]) -> Option<usize> {
-    buffer.windows("\r\n\r\n".len()).position(|window| window == b"\r\n\r\n")
+    buffer
+        .windows("\r\n\r\n".len())
+        .position(|window| window == b"\r\n\r\n")
 }
 
 fn content_length(headers: &str) -> usize {

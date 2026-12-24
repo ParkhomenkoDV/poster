@@ -117,7 +117,8 @@ pub(crate) fn responses_dir(req: &str) -> PathBuf {
 
 /// Файлы запросов в том же порядке, что и `filepath.Glob("<req>/*.json")` в версии на Go.
 pub(crate) fn list_requests(req: &str) -> Result<Vec<PathBuf>, String> {
-    let entries = std::fs::read_dir(req).map_err(|err| format!("чтение директории {req}: {err}"))?;
+    let entries =
+        std::fs::read_dir(req).map_err(|err| format!("чтение директории {req}: {err}"))?;
 
     let mut found: Vec<PathBuf> = Vec::new();
     for entry in entries {
@@ -332,7 +333,7 @@ async fn handle_file(
     )
     .await;
     if let Err(reason) = saved {
-        return outcome.fail(Failure::Save(format!("сохранение ответа: {reason}")), started_at);
+        return outcome.fail(Failure::Save(reason), started_at);
     }
 
     outcome.duration_ms = millis(started_at);
@@ -340,5 +341,5 @@ async fn handle_file(
 }
 
 #[cfg(test)]
-#[path="pipeline_test.rs"]
+#[path = "pipeline_test.rs"]
 mod tests;

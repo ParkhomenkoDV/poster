@@ -1,7 +1,6 @@
 /// Замеры сборки сводки прогона.
 ///
 /// Подключается как модуль из `benches/poster_bench.rs`, поэтому видит `pub(crate)`-функции порта.
-
 use std::time::Duration;
 
 use criterion::{BenchmarkId, Criterion, Throughput};

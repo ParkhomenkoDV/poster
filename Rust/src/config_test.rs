@@ -6,8 +6,7 @@ fn existing_req() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos())
         .unwrap_or_default();
-    let base =
-        std::env::temp_dir().join(format!("poster-rs-cfg-{}-{stamp}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("poster-rs-cfg-{}-{stamp}", std::process::id()));
     std::fs::create_dir_all(&base).expect("временная директория создаётся");
     base.to_string_lossy().into_owned()
 }
@@ -97,4 +96,3 @@ fn unknown_flag_and_missing_value_are_rejected() {
     let missing = parse_flags(["--url"]).unwrap_err();
     assert!(missing.to_string().contains("требуется значение"));
 }
-

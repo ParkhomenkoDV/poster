@@ -20,7 +20,7 @@ pub(crate) async fn read_request<'a>(
 ) -> Result<(u64, &'a [u8]), String> {
     let mut file = tokio::fs::File::open(path)
         .await
-        .map_err(|err| format!("oppening file: {err}"))?;
+        .map_err(|err| format!("opening file: {err}"))?;
 
     request_buf.clear();
     file.read_to_end(request_buf)

@@ -5,8 +5,7 @@ fn temp_dir(tag: &str) -> PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos())
         .unwrap_or_default();
-    let base = std::env::temp_dir()
-        .join(format!("poster-rs-{tag}-{}-{stamp}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("poster-rs-{tag}-{}-{stamp}", std::process::id()));
     std::fs::create_dir_all(&base).expect("временная директория создаётся");
     base
 }
@@ -93,7 +92,11 @@ async fn run_sends_every_file_and_saves_answers() {
     let cfg = config(url.as_str(), req_dir.to_str().expect("путь в UTF-8"), 2);
 
     let report = run(&cfg, files, resp_dir.clone(), &CancellationToken::new()).await;
-    assert!(report.notes.is_empty(), "посторонние заметки: {:?}", report.notes);
+    assert!(
+        report.notes.is_empty(),
+        "посторонние заметки: {:?}",
+        report.notes
+    );
     assert_eq!(report.outcomes.len(), 3);
     assert!(report.outcomes.iter().all(Outcome::is_success));
     for index in 1..=3 {
@@ -105,7 +108,10 @@ async fn run_sends_every_file_and_saves_answers() {
         .outcomes
         .iter()
         .all(|outcome| outcome.response_size == body.len()));
-    assert!(report.outcomes.iter().all(|outcome| outcome.status_code == Some(200)));
+    assert!(report
+        .outcomes
+        .iter()
+        .all(|outcome| outcome.status_code == Some(200)));
     drop(server);
 }
 
@@ -117,7 +123,11 @@ async fn run_reports_invalid_json_without_sending() {
     std::fs::write(&path, b"{\"a\":").expect("фикстура записана");
 
     // Порт, на котором никто не слушает: ушёл бы запрос — ошибка была бы другой.
-    let cfg = config("http://127.0.0.1:1/execute", req_dir.to_str().expect("путь в UTF-8"), 1);
+    let cfg = config(
+        "http://127.0.0.1:1/execute",
+        req_dir.to_str().expect("путь в UTF-8"),
+        1,
+    );
     let report = run(&cfg, vec![path], resp_dir, &CancellationToken::new()).await;
 
     assert_eq!(report.outcomes.len(), 1);
@@ -136,13 +146,22 @@ async fn run_reports_error_status_without_saving() {
 
     let (url, server) = fixed_server_status(1, 503, "unavailable").await;
     let cfg = config(url.as_str(), req_dir.to_str().expect("путь в UTF-8"), 1);
-    let report = run(&cfg, vec![path], resp_dir.clone(), &CancellationToken::new()).await;
+    let report = run(
+        &cfg,
+        vec![path],
+        resp_dir.clone(),
+        &CancellationToken::new(),
+    )
+    .await;
 
     let outcome = &report.outcomes[0];
     assert_eq!(outcome.error, Some(Failure::Http(503)));
     assert_eq!(outcome.status_code, Some(503));
     assert_eq!(outcome.response_size, 0);
-    assert!(!resp_dir.join("1.json").exists(), "ответ 5xx не сохраняется");
+    assert!(
+        !resp_dir.join("1.json").exists(),
+        "ответ 5xx не сохраняется"
+    );
     drop(server);
 }
 
@@ -159,7 +178,11 @@ async fn cancelled_context_marks_every_file_as_cancelled() {
 
     let ctx = CancellationToken::new();
     ctx.cancel();
-    let cfg = config("http://127.0.0.1:1/execute", req_dir.to_str().expect("путь в UTF-8"), 2);
+    let cfg = config(
+        "http://127.0.0.1:1/execute",
+        req_dir.to_str().expect("путь в UTF-8"),
+        2,
+    );
     let report = run(&cfg, files, resp_dir, &ctx).await;
 
     assert_eq!(report.outcomes.len(), 4);

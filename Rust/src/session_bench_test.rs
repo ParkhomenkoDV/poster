@@ -63,8 +63,9 @@ pub fn bench_read(c: &mut Criterion) {
             b.iter_batched_ref(
                 || Vec::with_capacity(INITIAL_BUF),
                 |buf| {
-                    let (size, data) =
-                        rt.block_on(read_request(path, buf)).expect("чтение удалось");
+                    let (size, data) = rt
+                        .block_on(read_request(path, buf))
+                        .expect("чтение удалось");
                     (size, data.len())
                 },
                 BatchSize::SmallInput,
@@ -73,23 +74,20 @@ pub fn bench_read(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("fresh", tag), path, |b, path| {
             b.iter(|| {
                 let mut buf = Vec::new();
-                let (size, data) =
-                    rt.block_on(read_request(path, &mut buf)).expect("чтение удалось");
+                let (size, data) = rt
+                    .block_on(read_request(path, &mut buf))
+                    .expect("чтение удалось");
                 (size, data.len())
             });
         });
         // Контроль без tokio: показывает, какая доля времени принадлежит файловым операциям, а не обвязке.
-        group.bench_with_input(
-            BenchmarkId::new("std-fs", tag),
-            path,
-            |b, path| {
-                b.iter_batched_ref(
-                    || Vec::with_capacity(INITIAL_BUF),
-                    |buf| read_std_fs(path, buf).expect("чтение удалось"),
-                    BatchSize::SmallInput,
-                );
-            },
-        );
+        group.bench_with_input(BenchmarkId::new("std-fs", tag), path, |b, path| {
+            b.iter_batched_ref(
+                || Vec::with_capacity(INITIAL_BUF),
+                |buf| read_std_fs(path, buf).expect("чтение удалось"),
+                BatchSize::SmallInput,
+            );
+        });
     }
 
     // Предел роста буфера задаётся начальной ёмкостью: на файле в 1 МиБ видна цена realloc-цепочки.
@@ -156,7 +154,10 @@ pub fn bench_json(c: &mut Criterion) {
         ("medium", json_object(1024)),
         ("large", json_object(10 * 1024)),
         // Разбор падает на первом же символе — этот случай показывает нижнюю границу проверки.
-        ("invalid", format!("not json {}", "a".repeat(1024)).into_bytes()),
+        (
+            "invalid",
+            format!("not json {}", "a".repeat(1024)).into_bytes(),
+        ),
     ];
 
     let mut group = c.benchmark_group("is_valid_json");
@@ -261,8 +262,10 @@ impl TempDir {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_nanos())
             .unwrap_or_default();
-        let base = std::env::temp_dir()
-            .join(format!("poster-rs-bench-{tag}-{}-{stamp}", std::process::id()));
+        let base = std::env::temp_dir().join(format!(
+            "poster-rs-bench-{tag}-{}-{stamp}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&base).expect("временная директория создана");
         Self(base)
     }
@@ -289,7 +292,9 @@ impl StubServer {
     fn start(status: u16, body: &'static [u8]) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("порт для заглушки свободен");
         let addr = listener.local_addr().expect("адрес заглушки известен");
-        listener.set_nonblocking(true).expect("accept переведён в неблокирующий режим");
+        listener
+            .set_nonblocking(true)
+            .expect("accept переведён в неблокирующий режим");
 
         let stop = Arc::new(AtomicBool::new(false));
         let accept_stop = Arc::clone(&stop);
@@ -369,7 +374,9 @@ fn serve_connection(mut stream: TcpStream, status: u16, body: &[u8], stop: Arc<A
 }
 
 fn find_head_end(buffer: &[u8]) -> Option<usize> {
-    buffer.windows("\r\n\r\n".len()).position(|window| window == b"\r\n\r\n")
+    buffer
+        .windows("\r\n\r\n".len())
+        .position(|window| window == b"\r\n\r\n")
 }
 
 fn content_length(headers: &str) -> usize {

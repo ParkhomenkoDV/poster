@@ -6,8 +6,7 @@ fn temp_dir(tag: &str) -> PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos())
         .unwrap_or_default();
-    let base =
-        std::env::temp_dir().join(format!("poster-rs-{tag}-{}-{stamp}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("poster-rs-{tag}-{}-{stamp}", std::process::id()));
     std::fs::create_dir_all(&base).expect("временная директория создаётся");
     base
 }
@@ -53,7 +52,7 @@ async fn read_request_reports_missing_file() {
     let err = read_request(Path::new("/nonexistent-poster-file.json"), &mut buf)
         .await
         .expect_err("отсутствующий файл — ошибка");
-    assert!(err.contains("oppening file"));
+    assert!(err.contains("opening file"));
 }
 
 #[test]

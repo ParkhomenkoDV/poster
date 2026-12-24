@@ -47,8 +47,8 @@ async fn main() -> ExitCode {
     }
     println!(
         "POST: {} | файлов {} | воркеров {} | ответы в {}",
-        files.len(),
         cfg.url,
+        files.len(),
         cfg.workers,
         responses.display()
     );

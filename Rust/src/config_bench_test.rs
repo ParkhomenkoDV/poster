@@ -1,7 +1,6 @@
 /// Замер разбора аргументов командной строки.
 ///
 /// Подключается как модуль из `benches/poster_bench.rs`, поэтому видит `pub(crate)`-функции порта.
-
 use std::path::{Path, PathBuf};
 
 use criterion::{black_box, Criterion};
@@ -38,8 +37,10 @@ impl TempDir {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_nanos())
             .unwrap_or_default();
-        let base = std::env::temp_dir()
-            .join(format!("poster-rs-bench-{tag}-{}-{stamp}", std::process::id()));
+        let base = std::env::temp_dir().join(format!(
+            "poster-rs-bench-{tag}-{}-{stamp}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&base).expect("временная директория создана");
         Self(base)
     }
