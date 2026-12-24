@@ -13,9 +13,9 @@ use pipeline::{list_requests, responses_dir, run};
 use report::Report;
 
 #[tokio::main]
-async fn main() -> ExitCode{
+async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|arg| arg == "-h" || arg=="--help") {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
         print!("{USAGE}");
         return ExitCode::SUCCESS;
     }
@@ -27,13 +27,13 @@ async fn main() -> ExitCode{
 
     let files = match list_requests(&cfg.req) {
         Ok(files) => files,
-        Err(reason) =>{
+        Err(reason) => {
             eprintln!("❌ {reason}");
             return ExitCode::FAILURE;
         }
     };
     if files.is_empty() {
-        println! ("В директории {} не найдено JSON файлов", cfg.req);
+        println!("В директории {} не найдено JSON файлов", cfg.req);
         return ExitCode::SUCCESS;
     }
 
@@ -47,7 +47,11 @@ async fn main() -> ExitCode{
     }
     println!(
         "POST: {} файлов {} | воркеров {} | ответы в {}",
-        files,len(), cfg.url, cfg.workers, responses.display()
+        files,
+        len(),
+        cfg.url,
+        cfg.workers,
+        responses.display()
     );
 
     let ctx = CancellationToken::new();
@@ -58,20 +62,20 @@ async fn main() -> ExitCode{
 
     // Ошибка сброса stdout не на что не влияет: процесс завершается, писать уже некуда.
     if let Err(err) = std::io::stdout().flush() {
-    eprintln! ("❌ сброс стандартного вывода: {егг}");
+        eprintln!("❌ сброс стандартного вывода: {егг}");
     }
     ExitCode::from(report.exit_code())
 }
 
 fn fail_config(err: &ConfigError) -> ExitCode {
-    eprintln! ("❌ (err)");
-    eprintln! ("{USAGE}");
-    ExitCode:: FAILURE
+    eprintln!("❌ (err)");
+    eprintln!("{USAGE}");
+    ExitCode::FAILURE
 }
 
 fn watch_signals(ctx: CancellationToken) {
-    tokio::spawn(async move { 
-        wait_for_signal(&ctx).await; 
+    tokio::spawn(async move {
+        wait_for_signal(&ctx).await;
     });
 }
 
@@ -81,22 +85,21 @@ async fn wait_for_signal(ctx: &CancellationToken) {
         // SIGINT забирает ctrl_c: второй обработчик на тот же сигнал с ним конфликтует. let terminate async {
         let terminate = async {
             let stream = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate());
-            match stream { 
-                Ok(mut stream) => { 
+            match stream {
+                Ok(mut stream) => {
                     stream.recv().await;
                 }
                 Err(_) => std::future::pending::<()>().await,
             }
         };
-        tokio::select! { 
-            _ = tokio::signal::ctrl_c() => {} 
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
             _ = terminate => {}
         }
     }
-    #[cfg(not(unix))] 
+    #[cfg(not(unix))]
     {
         let _ = tokio::signal::ctrl_c().await;
     }
     ctx.cancel();
 }
-
