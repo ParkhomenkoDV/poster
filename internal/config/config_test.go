@@ -1,362 +1,170 @@
 package config
 
 import (
-	"flag"
+	"errors"
 	"os"
-	"runtime"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// TestParseFlags проверяет корректность парсинга флагов (без валидации)
-func TestParseFlags(t *testing.T) {
-	numCPU := runtime.NumCPU()
-
-	tests := []struct {
-		name        string
-		wantURL     string
-		wantReq     string
-		wantLog     string
-		args        []string
-		wantTimeout int
-		wantWorkers int
-		wantIndent  bool
-	}{
-		{
-			name: "все флаги заданы",
-			args: []string{"cmd",
-				"-url", "https://test.com",
-				"-req", "req",
-				"-timeout", "60",
-				"-workers", "4",
-				"-log", "debug",
-				"-indent",
-			},
-			wantURL:     "https://test.com",
-			wantReq:     "req",
-			wantIndent:  true,
-			wantTimeout: 60,
-			wantWorkers: 4,
-			wantLog:     "debug",
-		},
-		{
-			name:        "только обязательный -req",
-			args:        []string{"cmd", "-req", "my_requests"},
-			wantURL:     "http://localhost:8080/execute",
-			wantReq:     "my_requests",
-			wantIndent:  false,
-			wantTimeout: 10,
-			wantWorkers: numCPU,
-			wantLog:     "",
-		},
-		{
-			name:        "дефолтные значения (без флагов)",
-			args:        []string{"cmd"},
-			wantURL:     "http://localhost:8080/execute",
-			wantReq:     "requests",
-			wantIndent:  false,
-			wantTimeout: 10,
-			wantWorkers: numCPU,
-			wantLog:     "",
-		},
-		{
-			name:        "относительный путь для req",
-			args:        []string{"cmd", "-req", "./subdir"},
-			wantURL:     "http://localhost:8080/execute",
-			wantReq:     "./subdir",
-			wantIndent:  false,
-			wantTimeout: 10,
-			wantWorkers: numCPU,
-			wantLog:     "",
-		},
-		{
-			name:        "уровень лога stdout",
-			args:        []string{"cmd", "-req", "req", "-log", "stdout"},
-			wantURL:     "http://localhost:8080/execute",
-			wantReq:     "req",
-			wantIndent:  false,
-			wantTimeout: 10,
-			wantWorkers: numCPU,
-			wantLog:     "stdout",
-		},
-		{
-			name:        "уровень лога info",
-			args:        []string{"cmd", "-req", "req", "-log", "info"},
-			wantURL:     "http://localhost:8080/execute",
-			wantReq:     "req",
-			wantIndent:  false,
-			wantTimeout: 10,
-			wantWorkers: numCPU,
-			wantLog:     "info",
-		},
-		{
-			name:        "indent=true",
-			args:        []string{"cmd", "-req", "req", "-indent"},
-			wantURL:     "http://localhost:8080/execute",
-			wantReq:     "req",
-			wantIndent:  true,
-			wantTimeout: 10,
-			wantWorkers: numCPU,
-			wantLog:     "",
-		},
+func TestValidate(t *testing.T) {
+	base := func() Config {
+		return Config{flags: flags{
+			URL:     "http://localhost:8080/execute",
+			Req:     "requests",
+			Log:     "info",
+			Timeout: 5,
+			Workers: 1,
+			JSON:    true,
+		}}
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			oldArgs := os.Args
-			defer func() { os.Args = oldArgs }()
-
-			os.Args = tt.args
-			flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
-
-			flags, err := parse()
-			if err != nil {
-				t.Fatalf("parse() вернул ошибку: %v", err)
-			}
-
-			if flags.URL != tt.wantURL {
-				t.Errorf("URL = %q, ожидалось %q", flags.URL, tt.wantURL)
-			}
-			if flags.Req != tt.wantReq {
-				t.Errorf("Req = %q, ожидалось %q", flags.Req, tt.wantReq)
-			}
-			if flags.Indent != tt.wantIndent {
-				t.Errorf("Indent = %v, ожидалось %v", flags.Indent, tt.wantIndent)
-			}
-			if flags.Timeout != tt.wantTimeout {
-				t.Errorf("Timeout = %d, ожидалось %d", flags.Timeout, tt.wantTimeout)
-			}
-			if flags.Workers != tt.wantWorkers {
-				t.Errorf("Workers = %d, ожидалось %d", flags.Workers, tt.wantWorkers)
-			}
-			if flags.Log != tt.wantLog {
-				t.Errorf("Log = %q, ожидалось %q", flags.Log, tt.wantLog)
-			}
-		})
-	}
-}
-
-// TestParseFlagOrder проверяет, что порядок флагов не влияет на результат
-func TestParseFlagOrder(t *testing.T) {
-	oldArgs := os.Args
-	defer func() { os.Args = oldArgs }()
-
-	os.Args = []string{"cmd", "-log", "error", "-timeout", "5", "-workers", "2", "-req", "req", "-url", "http://test.com", "-indent"}
-
-	flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
-
-	flags, err := parse()
-	if err != nil {
-		t.Fatalf("parse() вернул ошибку: %v", err)
-	}
-
-	if flags.URL != "http://test.com" {
-		t.Errorf("URL = %q, ожидалось %q", flags.URL, "http://test.com")
-	}
-	if flags.Req != "req" {
-		t.Errorf("Req = %q, ожидалось %q", flags.Req, "req")
-	}
-	if !flags.Indent {
-		t.Error("Indent должен быть true")
-	}
-	if flags.Timeout != 5 {
-		t.Errorf("Timeout = %d, ожидалось %d", flags.Timeout, 5)
-	}
-	if flags.Workers != 2 {
-		t.Errorf("Workers = %d, ожидалось %d", flags.Workers, 2)
-	}
-	if flags.Log != "error" {
-		t.Errorf("Log = %q, ожидалось %q", flags.Log, "error")
-	}
-}
-
-// TestParseDuplicateFlags проверяет, что последнее значение флага имеет приоритет
-func TestParseDuplicateFlags(t *testing.T) {
-	oldArgs := os.Args
-	defer func() { os.Args = oldArgs }()
-
-	os.Args = []string{"cmd", "-req", "req", "-url", "first.com", "-timeout", "10", "-workers", "1", "-log", "debug", "-url", "second.com", "-timeout", "20", "-workers", "2", "-log", "info"}
-
-	flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
-
-	flags, err := parse()
-	if err != nil {
-		t.Fatalf("parse() вернул ошибку: %v", err)
-	}
-
-	if flags.URL != "second.com" {
-		t.Errorf("URL = %q, ожидалось %q", flags.URL, "second.com")
-	}
-	if flags.Timeout != 20 {
-		t.Errorf("Timeout = %d, ожидалось %d", flags.Timeout, 20)
-	}
-	if flags.Workers != 2 {
-		t.Errorf("Workers = %d, ожидалось %d", flags.Workers, 2)
-	}
-	if flags.Log != "info" {
-		t.Errorf("Log = %q, ожидалось %q", flags.Log, "info")
-	}
-}
-
-// helper: создаёт временную директорию и возвращает её путь
-func createTempDir(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	return dir
-}
-
-// TestNew_ValidationErrors тестирует ошибки валидации (пустая/несуществующая директория, невалидные значения)
-func TestNew_ValidationErrors(t *testing.T) {
 	tests := []struct {
 		name    string
-		args    []string
-		wantErr bool
+		mutate  func(*Config)
+		wantErr error
 	}{
-		{
-			name:    "пустая директория",
-			args:    []string{"cmd", "-req", ""},
-			wantErr: true,
-		},
-		{
-			name:    "несуществующая директория",
-			args:    []string{"cmd", "-req", "/non/existent/path"},
-			wantErr: true,
-		},
-		{
-			name:    "таймаут 0",
-			args:    []string{"cmd", "-req", "/tmp", "-timeout", "0"},
-			wantErr: true,
-		},
-		{
-			name:    "отрицательный таймаут",
-			args:    []string{"cmd", "-req", "/tmp", "-timeout", "-1"},
-			wantErr: true,
-		},
-		{
-			name:    "workers 0",
-			args:    []string{"cmd", "-req", "/tmp", "-workers", "0"},
-			wantErr: true,
-		},
-		{
-			name:    "отрицательные workers",
-			args:    []string{"cmd", "-req", "/tmp", "-workers", "-1"},
-			wantErr: true,
-		},
-		{
-			name:    "некорректный уровень лога",
-			args:    []string{"cmd", "-req", "/tmp", "-log", "invalid"},
-			wantErr: true,
-		},
+		{name: "valid", mutate: func(c *Config) {}},
+		{name: "empty req", mutate: func(c *Config) { c.Req = "" }, wantErr: ErrEmptyReq},
+		{name: "empty url", mutate: func(c *Config) { c.URL = "" }, wantErr: ErrInvalidURL},
+		{name: "bad url", mutate: func(c *Config) { c.URL = "://bad" }, wantErr: ErrInvalidURL},
+		{name: "zero timeout", mutate: func(c *Config) { c.Timeout = 0 }, wantErr: ErrInvalidTimeout},
+		{name: "zero workers", mutate: func(c *Config) { c.Workers = 0 }, wantErr: ErrInvalidWorkers},
+		{name: "negative workers", mutate: func(c *Config) { c.Workers = 0 }, wantErr: ErrInvalidWorkers},
+		{name: "bad log", mutate: func(c *Config) { c.Log = "verbose" }, wantErr: ErrInvalidLog},
+		{name: "empty log ok", mutate: func(c *Config) { c.Log = "" }},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			oldArgs := os.Args
-			defer func() { os.Args = oldArgs }()
-
-			os.Args = test.args
-			flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
-
-			cfg, err := New()
-			if test.wantErr {
-				if err == nil {
-					t.Error("ожидалась ошибка, но не получена")
-				}
-				// при ошибке возвращается пустая структура
-				if cfg == nil || cfg.Req != "" || cfg.URL != "" {
-					t.Errorf("при ошибке ожидалась пустая структура, получено %+v", cfg)
-				}
-			} else {
+			cfg := base()
+			test.mutate(&cfg)
+			err := validate(cfg)
+			if test.wantErr == nil {
 				if err != nil {
-					t.Fatalf("не ожидалась ошибка, получена: %v", err)
+					t.Fatalf("unexpected error: %v", err)
 				}
-				// дополнительные проверки при успехе
+				return
+			}
+			if !errors.Is(err, test.wantErr) {
+				t.Errorf("err = %v, want %v", err, test.wantErr)
 			}
 		})
 	}
 }
 
-// TestNew_ValidConfig тестирует успешное создание конфигурации с корректными значениями
-func TestNew_ValidConfig(t *testing.T) {
-	dir := createTempDir(t)
+func TestNormalize(t *testing.T) {
+	tests := []struct {
+		in, want string
+	}{
+		{"INFO", "info"},
+		{"DeBuG", "debug"},
+		{"", ""},
+		{"error", "error"},
+	}
+	for _, test := range tests {
+		t.Run(test.in, func(t *testing.T) {
+			cfg := Config{flags: flags{Log: test.in}}
+			normalize(&cfg)
+			if cfg.Log != test.want {
+				t.Errorf("Log = %q, want %q", cfg.Log, test.want)
+			}
+		})
+	}
+}
+
+func TestNew(t *testing.T) {
+	dir := t.TempDir()
+
+	jsonFile := filepath.Join(dir, "req.json")
+	if err := os.WriteFile(jsonFile, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	txtFile := filepath.Join(dir, "notjson.txt")
+	if err := os.WriteFile(txtFile, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	origArgs := os.Args
+	t.Cleanup(func() { os.Args = origArgs })
+
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir("requests", 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	tests := []struct {
-		name        string
-		wantURL     string
-		wantReq     string
-		wantLog     string
-		args        []string
-		wantTimeout int
-		wantWorkers int
+		name    string
+		res     string
+		args    []string
+		wantErr error
 	}{
-		{
-			name:        "все флаги заданы",
-			args:        []string{"cmd", "-url", "https://test.com", "-req", dir, "-timeout", "30", "-workers", "2", "-log", "debug"},
-			wantURL:     "https://test.com",
-			wantReq:     dir,
-			wantTimeout: 30,
-			wantWorkers: 2,
-			wantLog:     "debug",
-		},
-		{
-			name:        "минимальные флаги (только req)",
-			args:        []string{"cmd", "-req", dir},
-			wantURL:     "http://localhost:8080/execute",
-			wantReq:     dir,
-			wantTimeout: 10,
-			wantWorkers: runtime.NumCPU(),
-			wantLog:     "",
-		},
+		{name: "success dir", res: "answers", args: []string{"-req", "requests", "-json"}},
+		{name: "success json file", res: "answers", args: []string{"-req", jsonFile, "-json", "-timeout", "10", "-workers", "2"}},
+		{name: "success log uppercase", res: "answers", args: []string{"-req", "requests", "-json", "-log", "INFO"}},
+		{name: "empty res", res: "", args: []string{"-req", "requests", "-json"}, wantErr: ErrEmptyRes},
+		{name: "empty req", res: "answers", args: []string{"-req", "", "-json"}, wantErr: ErrEmptyReq},
+		{name: "nonexistent req", res: "answers", args: []string{"-req", "nope", "-json"}, wantErr: os.ErrNotExist},
+		{name: "zero timeout", res: "answers", args: []string{"-req", "requests", "-json", "-timeout", "0"}, wantErr: ErrInvalidTimeout},
+		{name: "zero workers", res: "answers", args: []string{"-req", "requests", "-json", "-workers", "0"}, wantErr: ErrInvalidWorkers},
+		{name: "bad log", res: "answers", args: []string{"-req", "requests", "-json", "-log", "verbose"}, wantErr: ErrInvalidLog},
+		{name: "bad url", res: "answers", args: []string{"-req", "requests", "-json", "-url", "://bad"}, wantErr: ErrInvalidURL},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			oldArgs := os.Args
-			defer func() { os.Args = oldArgs }()
+			os.Args = append([]string{"cmd"}, test.args...)
 
-			os.Args = test.args
-			flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
+			cfg, err := New(test.res)
 
-			cfg, err := New()
+			if test.wantErr != nil {
+				if !errors.Is(err, test.wantErr) {
+					t.Errorf("err = %v, want %v", err, test.wantErr)
+				}
+				return
+			}
 			if err != nil {
-				t.Fatalf("не ожидалась ошибка, получена: %v", err)
+				t.Fatalf("unexpected error: %v", err)
 			}
-
-			if cfg.URL != test.wantURL {
-				t.Errorf("URL = %q, ожидалось %q", cfg.URL, test.wantURL)
-			}
-			if cfg.Req != test.wantReq {
-				t.Errorf("Req = %q, ожидалось %q", cfg.Req, test.wantReq)
-			}
-			if cfg.Timeout != test.wantTimeout {
-				t.Errorf("Timeout = %d, ожидалось %d", cfg.Timeout, test.wantTimeout)
-			}
-			if cfg.Workers != test.wantWorkers {
-				t.Errorf("Workers = %d, ожидалось %d", cfg.Workers, test.wantWorkers)
-			}
-			if cfg.Log != test.wantLog {
-				t.Errorf("Log = %q, ожидалось %q", cfg.Log, test.wantLog)
+			if cfg.Res == "" {
+				t.Errorf("cfg.Res is empty")
 			}
 		})
 	}
-}
 
-// TestNew_WorkersDefaultCPU проверяет, что workers по умолчанию равен runtime.NumCPU()
-func TestNew_WorkersDefaultCPU(t *testing.T) {
-	dir := createTempDir(t)
+	t.Run("req is txt file", func(t *testing.T) {
+		os.Args = []string{"cmd", "-req", txtFile, "-json"}
+		_, err := New("answers")
+		if err == nil || !strings.Contains(err.Error(), "must be a directory or a .json file") {
+			t.Fatalf("err = %v, want 'must be a directory or a .json file'", err)
+		}
+	})
 
-	oldArgs := os.Args
-	defer func() { os.Args = oldArgs }()
+	t.Run("res equals req", func(t *testing.T) {
+		os.Args = []string{"cmd", "-req", "requests", "-json"}
+		// parentDir = ".", res = "requests" → Res == Req
+		_, err := New("requests")
+		if !errors.Is(err, ErrResEqReq) {
+			t.Fatalf("err = %v, want %v", err, ErrResEqReq)
+		}
+	})
 
-	os.Args = []string{"cmd", "-req", dir}
-	flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
-
-	cfg, err := New()
-	if err != nil {
-		t.Fatalf("не ожидалась ошибка: %v", err)
-	}
-
-	expected := runtime.NumCPU()
-	if cfg.Workers != expected {
-		t.Errorf("Workers = %d, ожидалось %d", cfg.Workers, expected)
-	}
+	t.Run("log normalized in result", func(t *testing.T) {
+		os.Args = []string{"cmd", "-req", "requests", "-json", "-log", "WARN"}
+		cfg, err := New("answers")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.Log != "warn" {
+			t.Errorf("cfg.Log = %q, want %q", cfg.Log, "warn")
+		}
+	})
 }

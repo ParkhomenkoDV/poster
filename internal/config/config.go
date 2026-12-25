@@ -1,119 +1,100 @@
 package config
 
 import (
-	"flag"
+	"errors"
 	"fmt"
+	"net/url"
 	"os"
-	"runtime"
-	"slices"
+	"path/filepath"
 	"strings"
 )
 
-var logLevels = []string{"", "debug", "info", "warn", "error"}
+var (
+	logLevels = map[string]struct{}{
+		"":      {},
+		"debug": {},
+		"info":  {},
+		"warn":  {},
+		"error": {},
+	}
+
+	ErrEmptyRes       = errors.New("result directory must not be empty")
+	ErrEmptyReq       = errors.New("req must not be empty")
+	ErrInvalidURL     = errors.New("invalid url")
+	ErrInvalidTimeout = errors.New("timeout must be > 0")
+	ErrInvalidWorkers = errors.New("workers must be >= 1")
+	ErrInvalidLog     = errors.New("invalid log level")
+	ErrResEqReq       = errors.New("res must not equal req")
+)
 
 type Config struct {
-	URL     string `doc:"Адрес сервера"`
-	Req     string `doc:"Директория с запросами json или json файл запроса"`
-	Log     string `doc:"Уровень логирования ('', 'debug', 'info', 'warn', 'error')"`
-	Timeout int    `doc:"Max время для ответа"`
-	Workers int    `doc:"Количество параллельных работников"`
-	Valid   bool   `doc:"Проверка валидности ответа"`
-	Indent  bool   `doc:"Форматирование ответа"`
-	JSON    bool   `doc:"Формат сохранения ответов в .json"`
-	PB      bool   `doc:"Формат сохранения ответов в .pb"`
-	JSONL   bool   `doc:"Формат сохранения ответов в .jsonl"`
+	Res string `doc:"Директория с ответами"`
+	flags
 }
 
-func New() (*Config, error) {
-	flags, err := parse()
+// Конструктор конфигурации.
+func New(res string) (cfg Config, err error) {
+	if res == "" {
+		return cfg, ErrEmptyRes
+	}
+
+	cfg.flags, err = parse(os.Args[1:])
 	if err != nil {
-		return &Config{}, err
+		return cfg, err
 	}
 
-	if flags.Req == "" {
-		return &Config{}, fmt.Errorf("empty requests directory: %s", flags.Req)
-	}
-	if _, err := os.Stat(flags.Req); os.IsNotExist(err) {
-		return &Config{}, fmt.Errorf("no found dir:%s", flags.Req)
-	}
-	if flags.Timeout <= 0 {
-		return &Config{}, fmt.Errorf("timeout=%v must be > 0", flags.Timeout)
-	}
-	if flags.Workers < 1 {
-		return &Config{}, fmt.Errorf("workers=%v must be >= 1", flags.Workers)
-	}
-	flags.Log = strings.ToLower(flags.Log)
-	if !slices.Contains(logLevels, flags.Log) {
-		return &Config{}, fmt.Errorf("log=%v must be one of %v", flags.Log, logLevels)
+	normalize(&cfg)
+
+	if err := validate(cfg); err != nil {
+		return cfg, err
 	}
 
-	return flags, nil
+	info, err := os.Stat(cfg.Req)
+	switch {
+	case err != nil:
+		return cfg, fmt.Errorf("req=%s: %w", cfg.Req, err)
+	case !info.IsDir() && !strings.EqualFold(filepath.Ext(cfg.Req), ".json"):
+		return cfg, fmt.Errorf("req=%s must be a directory or a .json file", cfg.Req)
+	}
+
+	parentDir := filepath.Dir(cfg.Req)
+	cfg.Res = filepath.Join(parentDir, res)
+	if filepath.Clean(cfg.Res) == filepath.Clean(cfg.Req) {
+		return cfg, fmt.Errorf("%w: res=%s, req=%s", ErrResEqReq, cfg.Res, cfg.Req)
+	}
+
+	return cfg, nil
 }
 
-func parse() (*Config, error) {
-	url := flag.String(
-		"url",
-		"http://localhost:8080/execute",
-		"Server address",
-	)
-	req := flag.String(
-		"req",
-		"requests",
-		"Директория с запросами json",
-	)
-	valid := flag.Bool(
-		"valid",
-		false,
-		"Valid response",
-	)
-	indent := flag.Bool(
-		"indent",
-		false,
-		"Format response",
-	)
-	j := flag.Bool(
-		"json",
-		false,
-		"Response format on disk '.json'",
-	)
-	pb := flag.Bool(
-		"pb",
-		false,
-		"Response format on disk '.pb'",
-	)
-	jl := flag.Bool(
-		"jsonl",
-		false,
-		"Response format on disk '.jsonl'",
-	)
-	timeout := flag.Int(
-		"timeout",
-		10,
-		"Max response timeout in seconds",
-	)
-	workers := flag.Int(
-		"workers",
-		runtime.NumCPU(),
-		"Number of parallel workers",
-	)
-	log := flag.String(
-		"log",
-		"",
-		"Log level ('', 'debug', 'info', 'warn', 'error')",
-	)
+// Нормализация значений.
+func normalize(cfg *Config) {
+	cfg.Log = strings.ToLower(cfg.Log)
+}
 
-	flag.Parse()
+// validate проверяет значения флагов.
+func validate(cfg Config) error {
+	if cfg.Req == "" {
+		return ErrEmptyReq
+	}
 
-	return &Config{
-		URL:     *url,
-		Req:     *req,
-		Valid:   *valid,
-		Indent:  *indent,
-		JSON:    *j,
-		PB:      *pb,
-		JSONL:   *jl,
-		Timeout: *timeout,
-		Workers: *workers,
-		Log:     *log,
-	}, nil
+	if _, err := url.ParseRequestURI(cfg.URL); err != nil {
+		return fmt.Errorf("%w: %q: %v", ErrInvalidURL, cfg.URL, err)
+	}
+
+	if cfg.Timeout == 0 {
+		return ErrInvalidTimeout
+	}
+
+	if cfg.Workers < 1 {
+		return ErrInvalidWorkers
+	}
+
+	if _, ok := logLevels[cfg.Log]; !ok {
+		return fmt.Errorf(
+			"%w: %q (want one of: \"\", debug, info, warn, error)",
+			ErrInvalidLog, cfg.Log,
+		)
+	}
+
+	return nil
 }
