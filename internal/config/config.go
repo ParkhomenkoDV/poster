@@ -9,24 +9,18 @@ import (
 	"strings"
 )
 
-// Форматы сохранения ответов на диск.
-const (
-	FormatJSON = "json"
-	FormatPB   = "pb" // protobuf-конверт
-)
-
 var logLevels = []string{"", "debug", "info", "warn", "error"}
-var formats = []string{FormatJSON, FormatPB}
 
 type Config struct {
 	URL     string `doc:"Адрес сервера"`
 	Req     string `doc:"Директория с запросами json"`
 	Res     string `doc:"Директория с ответами"`
 	Log     string `doc:"Уровень логирования ('', 'debug', 'info', 'warn', 'error')"`
-	Format  string `doc:"Формат сохранения ответоа ('json', 'pb')"`
 	Timeout int    `doc:"Max время для ответа"`
 	Workers int    `doc:"Количество параллельных работников"`
 	Indent  bool   `doc:"Форматирование ответа"`
+	JSON    bool   `doc:"Формат сохранения ответов в .json"`
+	PB      bool   `doc:"Формат сохранения ответов в .pb"`
 }
 
 func New() (*Config, error) {
@@ -51,10 +45,6 @@ func New() (*Config, error) {
 	if !slices.Contains(logLevels, flags.Log) {
 		return &Config{}, fmt.Errorf("log=%v must be one of %v", flags.Log, logLevels)
 	}
-	flags.Format = strings.ToLower(flags.Format)
-	if !slices.Contains(formats, flags.Format) {
-		return &Config{}, fmt.Errorf("format=%v must be one of %v", flags.Format, formats)
-	}
 
 	return flags, nil
 }
@@ -75,10 +65,15 @@ func parse() (*Config, error) {
 		false,
 		"Format response",
 	)
-	format := flag.String(
-		"format",
-		FormatJSON,
-		"Response format on disk ('json', 'pb')",
+	j := flag.Bool(
+		"json",
+		true,
+		"Response format on disk '.json'",
+	)
+	pb := flag.Bool(
+		"pb",
+		false,
+		"Response format on disk '.pb'",
 	)
 	timeout := flag.Int(
 		"timeout",
@@ -102,7 +97,8 @@ func parse() (*Config, error) {
 		URL:     *url,
 		Req:     *req,
 		Indent:  *indent,
-		Format:  *format,
+		JSON:    *j,
+		PB:      *pb,
 		Timeout: *timeout,
 		Workers: *workers,
 		Log:     *log,

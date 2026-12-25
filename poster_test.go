@@ -343,7 +343,7 @@ func TestSaveResponseJSON(t *testing.T) {
 			fileName := "response.json"
 
 			err := saveResponse(
-				&config.Config{Format: config.FormatJSON, Indent: test.indent},
+				&config.Config{JSON: true, Indent: test.indent},
 				fileName, dir, http.StatusOK, test.body, nil,
 			)
 			if err != nil {
@@ -415,7 +415,7 @@ func TestSaveResponsePB(t *testing.T) {
 			dir := t.TempDir()
 
 			err := saveResponse(
-				&config.Config{Format: config.FormatPB, Indent: test.indent},
+				&config.Config{PB: true, Indent: test.indent},
 				test.fileName, dir, test.status, test.body, &buf,
 			)
 			if err != nil {
@@ -441,7 +441,7 @@ func TestSaveResponsePB(t *testing.T) {
 
 	t.Run("переиспользованный буфер не дописывает старый хвост", func(t *testing.T) {
 		dir := t.TempDir()
-		cfg := &config.Config{Format: config.FormatPB}
+		cfg := &config.Config{PB: true}
 
 		for _, body := range [][]byte{bytes.Repeat([]byte("a"), 4*KB), []byte(`{"small":true}`)} {
 			err := saveResponse(cfg, "reuse.json", dir, http.StatusOK, body, &buf)
@@ -602,12 +602,13 @@ func TestPostResponsesOnDisk(t *testing.T) {
 	tests := []struct {
 		name   string
 		indent bool
-		format string
+		j      bool
+		pb     bool
 	}{
-		{name: "json без форматирования", format: config.FormatJSON},
-		{name: "json с форматированием", format: config.FormatJSON, indent: true},
-		{name: "pb без форматирования", format: config.FormatPB},
-		{name: "pb с форматированием", format: config.FormatPB, indent: true},
+		{name: "json без форматирования", j: true, pb: false},
+		{name: "json с форматированием", j: true, pb: false, indent: true},
+		{name: "pb без форматирования", j: false, pb: true},
+		{name: "pb с форматированием", j: false, pb: true, indent: true},
 	}
 
 	for _, test := range tests {
@@ -619,7 +620,8 @@ func TestPostResponsesOnDisk(t *testing.T) {
 			cfg := &config.Config{
 				URL:     stub.URL,
 				Req:     reqDir,
-				Format:  test.format,
+				JSON:    test.j,
+				PB:      test.pb,
 				Indent:  test.indent,
 				Timeout: 10,
 				Workers: 2,
@@ -652,7 +654,7 @@ func TestPostResponsesOnDisk(t *testing.T) {
 				}
 
 				diskName := name
-				if test.format == config.FormatPB {
+				if test.pb {
 					diskName = strings.TrimSuffix(name, ".json") + ".pb"
 				}
 
@@ -662,7 +664,7 @@ func TestPostResponsesOnDisk(t *testing.T) {
 					continue
 				}
 
-				if test.format == config.FormatPB {
+				if test.pb {
 					got := decodeEnvelope(t, filepath.Join(respDir, diskName))
 					if got.Name != name {
 						t.Errorf("%s: Name = %q, ожидалось %q", name, got.Name, name)
@@ -724,7 +726,7 @@ func TestPostContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	cfg := &config.Config{URL: blocked.URL, Req: reqDir, Format: config.FormatJSON, Timeout: 10, Workers: 1}
+	cfg := &config.Config{URL: blocked.URL, Req: reqDir, JSON: true, Timeout: 10, Workers: 1}
 
 	done := make(chan []result, 1)
 	go func() { done <- post(cfg, ctx, paths, respDir, testClient(cfg.Workers)) }()

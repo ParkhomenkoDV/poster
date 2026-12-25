@@ -76,7 +76,8 @@ func main() {
 			slog.Int("timeout", cfg.Timeout),
 			slog.Int("workers", cfg.Workers),
 			slog.Bool("indent", cfg.Indent),
-			slog.String("format", cfg.Format),
+			slog.Bool("json", cfg.JSON),
+			slog.Bool("pb", cfg.PB),
 			slog.String("level", cfg.Log),
 			slog.String("file", logFile),
 		),
@@ -398,7 +399,9 @@ func saveResponse(cfg *config.Config, fileName, dir string, statusCode int, body
 		// Если форматирование не удалось (возможно, response не JSON), сохраняем как есть
 	}
 
-	if cfg.Format == config.FormatPB {
+	switch {
+	case cfg.JSON:
+	case cfg.PB:
 		envelope := proto.Response{Status: int32(statusCode), Name: fileName, Body: body}
 		buf := (*encodeBuf)[:0]
 		if size := proto.Size(&envelope); uint(cap(buf)) < size {

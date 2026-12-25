@@ -213,12 +213,13 @@ func BenchmarkSaveResponse(b *testing.B) {
 	modes := []struct {
 		name   string
 		indent bool
-		format string
+		j      bool
+		pb     bool
 	}{
-		{name: "json", format: config.FormatJSON},
-		{name: "json-indent", format: config.FormatJSON, indent: true},
-		{name: "pb", format: config.FormatPB},
-		{name: "pb-indent", format: config.FormatPB, indent: true},
+		{name: "json", j: true, pb: false},
+		{name: "json-indent", j: true, pb: false, indent: true},
+		{name: "pb", j: false, pb: true},
+		{name: "pb-indent", j: false, pb: true, indent: true},
 	}
 
 	for _, mode := range modes {
@@ -228,7 +229,7 @@ func BenchmarkSaveResponse(b *testing.B) {
 				b.Fatal(err)
 			}
 
-			cfg := &config.Config{Format: mode.format, Indent: mode.indent}
+			cfg := &config.Config{JSON: mode.j, Indent: mode.indent}
 			buf := make([]byte, 0, 8*KB)
 
 			b.ReportAllocs()
@@ -258,7 +259,7 @@ func BenchmarkWork(b *testing.B) {
 	cfg := &config.Config{
 		URL:     stub.URL,
 		Req:     reqDir,
-		Format:  config.FormatJSON,
+		JSON:    true,
 		Timeout: 30,
 	}
 
@@ -357,7 +358,7 @@ func BenchmarkPost(b *testing.B) {
 			cfg := &config.Config{
 				URL:     stub.URL,
 				Req:     reqDir,
-				Format:  config.FormatJSON,
+				JSON:    true,
 				Timeout: 60,
 				Workers: s.workers,
 			}

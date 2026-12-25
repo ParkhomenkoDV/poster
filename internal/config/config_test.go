@@ -246,11 +246,6 @@ func TestNew_ValidationErrors(t *testing.T) {
 			args:    []string{"cmd", "-req", "/tmp", "-log", "invalid"},
 			wantErr: true,
 		},
-		{
-			name:    "некорректный формат ответа",
-			args:    []string{"cmd", "-req", "/tmp", "-format", "xml"},
-			wantErr: true,
-		},
 	}
 
 	for _, test := range tests {
