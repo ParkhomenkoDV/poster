@@ -399,9 +399,7 @@ func saveResponse(cfg *config.Config, fileName, dir string, statusCode int, body
 		// Если форматирование не удалось (возможно, response не JSON), сохраняем как есть
 	}
 
-	switch {
-	case cfg.JSON:
-	case cfg.PB:
+	if cfg.PB {
 		envelope := proto.Response{Status: int32(statusCode), Name: fileName, Body: body}
 		buf := (*encodeBuf)[:0]
 		if size := proto.Size(&envelope); uint(cap(buf)) < size {

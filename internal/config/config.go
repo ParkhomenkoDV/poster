@@ -67,7 +67,7 @@ func parse() (*Config, error) {
 	)
 	j := flag.Bool(
 		"json",
-		true,
+		false,
 		"Response format on disk '.json'",
 	)
 	pb := flag.Bool(
