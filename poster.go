@@ -333,7 +333,7 @@ func work(
 func readFile(dir string, buf *[]byte) ([]byte, int64, error) {
 	file, err := os.Open(dir)
 	if err != nil {
-		return nil, 0, fmt.Errorf("oppening file: %w", err)
+		return nil, 0, fmt.Errorf("opening file: %w", err)
 	}
 	defer file.Close()
 

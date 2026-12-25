@@ -13,13 +13,15 @@ var logLevels = []string{"", "debug", "info", "warn", "error"}
 
 type Config struct {
 	URL     string `doc:"Адрес сервера"`
-	Req     string `doc:"Директория с запросами json"`
+	Req     string `doc:"Директория с запросами json или json файл запроса"`
 	Log     string `doc:"Уровень логирования ('', 'debug', 'info', 'warn', 'error')"`
 	Timeout int    `doc:"Max время для ответа"`
 	Workers int    `doc:"Количество параллельных работников"`
+	Valid   bool   `doc:"Проверка валидности ответа"`
 	Indent  bool   `doc:"Форматирование ответа"`
 	JSON    bool   `doc:"Формат сохранения ответов в .json"`
 	PB      bool   `doc:"Формат сохранения ответов в .pb"`
+	JSONL   bool   `doc:"Формат сохранения ответов в .jsonl"`
 }
 
 func New() (*Config, error) {
@@ -59,6 +61,11 @@ func parse() (*Config, error) {
 		"requests",
 		"Директория с запросами json",
 	)
+	valid := flag.Bool(
+		"valid",
+		false,
+		"Valid response",
+	)
 	indent := flag.Bool(
 		"indent",
 		false,
@@ -73,6 +80,11 @@ func parse() (*Config, error) {
 		"pb",
 		false,
 		"Response format on disk '.pb'",
+	)
+	jl := flag.Bool(
+		"jsonl",
+		false,
+		"Response format on disk '.jsonl'",
 	)
 	timeout := flag.Int(
 		"timeout",
@@ -95,9 +107,11 @@ func parse() (*Config, error) {
 	return &Config{
 		URL:     *url,
 		Req:     *req,
+		Valid:   *valid,
 		Indent:  *indent,
 		JSON:    *j,
 		PB:      *pb,
+		JSONL:   *jl,
 		Timeout: *timeout,
 		Workers: *workers,
 		Log:     *log,
