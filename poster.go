@@ -10,12 +10,14 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"poster/internal/config"
 	"poster/internal/logger"
+	"poster/internal/proto"
 
 	"github.com/ParkhomenkoDV/progress"
 	json "github.com/goccy/go-json"
@@ -74,6 +76,7 @@ func main() {
 			slog.Int("timeout", cfg.Timeout),
 			slog.Int("workers", cfg.Workers),
 			slog.Bool("indent", cfg.Indent),
+			slog.String("format", cfg.Format),
 			slog.String("level", cfg.Log),
 			slog.String("file", logFile),
 		),
@@ -129,14 +132,16 @@ func main() {
 	client := &http.Client{
 		Timeout: time.Duration(cfg.Timeout) * time.Second,
 		Transport: &http.Transport{
-			MaxIdleConns:        int(cfg.Workers), // Максимальное общее количество "бездействующих" (idle) соединений в пуле ко всем хостам.
-			MaxIdleConnsPerHost: int(cfg.Workers), // Максимальное количество idle-соединений к одному конкретному хосту.
-			MaxConnsPerHost:     int(cfg.Workers), // Максимальное общее количество соединений к одному хосту (idle + active).
+			MaxIdleConns:        cfg.Workers, // Максимальное общее количество "бездействующих" (idle) соединений в пуле ко всем хостам.
+			MaxIdleConnsPerHost: cfg.Workers, // Максимальное количество idle-соединений к одному конкретному хосту.
+			MaxConnsPerHost:     cfg.Workers, // Максимальное общее количество соединений к одному хосту (idle + active).
 
-			IdleConnTimeout:       90 * time.Second, // Таймаут на неактивные соединения
+			WriteBufferSize: 64 * KB,
+			ReadBufferSize:  64 * KB,
+
+			IdleConnTimeout:       90 * time.Second,
 			ResponseHeaderTimeout: 30 * time.Second,
 			TLSHandshakeTimeout:   10 * time.Second,
-			// DisableCompression: true, // Отключение сжатия
 		},
 	}
 
@@ -192,10 +197,9 @@ func post(
 
 	var wg sync.WaitGroup // Счётчик рабочих
 	// Запускаем рабочих
-	for i := range cfg.Workers {
+	for range cfg.Workers {
 		wg.Add(1)
-		go work(ctx, i, bar, client, cfg.URL, responsesDir, cfg.Indent,
-			tasks, resultChan, &wg) // счетчики
+		go work(ctx, cfg, bar, client, responsesDir, tasks, resultChan, &wg)
 	}
 
 	// Ждём окончания смены
@@ -218,12 +222,10 @@ func post(
 // work - конвейерный обработчик
 func work(
 	ctx context.Context,
-	id int,
+	cfg *config.Config,
 	bar *progress.Bar,
 	client *http.Client,
-	url string,
 	responsesDir string,
-	format bool,
 	taskChan <-chan string,
 	resultChan chan<- result,
 	wg *sync.WaitGroup,
@@ -232,6 +234,7 @@ func work(
 
 	// Локальный буфер для чтения и записи файлов
 	readBuf := make([]byte, 0, 32*KB) // начальный размер
+	encodeBuf := make([]byte, 0, 32*KB)
 
 	for fileDir := range taskChan {
 		select {
@@ -278,7 +281,7 @@ func work(
 		}
 
 		// Отправляем HTTP запрос
-		response, statusCode, err := sendRequest(ctx, client, url, jsonData)
+		response, statusCode, err := sendRequest(ctx, client, cfg.URL, jsonData)
 		if err != nil {
 			resultChan <- result{
 				fileName:     fileName,
@@ -295,7 +298,7 @@ func work(
 		}
 
 		// Сохраняем ответ
-		saveErr := saveResponse(fileName, response, responsesDir, format)
+		saveErr := saveResponse(cfg, fileName, responsesDir, statusCode, response, &encodeBuf)
 		totalDuration := time.Since(startTime)
 		if saveErr != nil {
 			resultChan <- result{
@@ -364,8 +367,7 @@ func sendRequest(ctx context.Context, client *http.Client, url string, jsonData 
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Connection", "keep-alive") // Переиспользуем соединения
-	req.Close = false                          // Не закрываем соединение после запроса
+	req.Close = false // Не закрываем соединение после запроса
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -387,19 +389,27 @@ func sendRequest(ctx context.Context, client *http.Client, url string, jsonData 
 }
 
 // saveResponse сохраняет ответ в файл.
-func saveResponse(fileName string, response []byte, dir string, format bool) error {
-	var data []byte
-	if format {
+func saveResponse(cfg *config.Config, fileName, dir string, statusCode int, body []byte, encodeBuf *[]byte) error {
+	if cfg.Indent {
 		var formatted bytes.Buffer
-		if err := json.Indent(&formatted, response, "", "  "); err != nil {
-			data = response // Если форматирование не удалось (возможно, response не JSON), сохраняем как есть
-		} else {
-			data = formatted.Bytes()
+		if err := json.Indent(&formatted, body, "", "  "); err == nil {
+			body = formatted.Bytes()
 		}
-	} else {
-		data = response
+		// Если форматирование не удалось (возможно, response не JSON), сохраняем как есть
+	}
+
+	if cfg.Format == config.FormatPB {
+		envelope := proto.Response{Status: int32(statusCode), Name: fileName, Body: body}
+		buf := (*encodeBuf)[:0]
+		if size := proto.Size(&envelope); uint(cap(buf)) < size {
+			buf = make([]byte, 0, size)
+		}
+		buf = proto.MarshalAppend(buf, &envelope)
+		*encodeBuf = buf
+		body = buf
+		fileName = strings.TrimSuffix(fileName, ".json") + ".pb"
 	}
 
 	filePath := filepath.Join(dir, fileName)
-	return os.WriteFile(filePath, data, 0644)
+	return os.WriteFile(filePath, body, 0644)
 }

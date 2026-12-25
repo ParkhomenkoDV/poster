@@ -9,7 +9,8 @@
 - Буферизация чтения файлов для минимизации аллокаций.
 - Прогресс-бар с отображением скорости и ETA.
 - Гибкое логирование (JSON-формат, уровни, вывод в файл или stdout).
-- Форматирование ответов (pretty-print) опционально.
+- Форматирование ответов (`-indent`) опционально.
+- Сохранение ответов в json (`-format=json`) / protobuf-конверт (`-format=pb`)
 - Graceful shutdown по сигналам SIGINT/SIGTERM.
 - Полный набор тестов и бенчмарков.
 
@@ -50,23 +51,26 @@ go build -o poster poster.go
 poster/
 ├── internal/
 │   ├── config/
-│   │   └── config.go     # Конфигурация программы
+│   │   └── config.go      # Конфигурация программы
 │   ├── logger/
-│   │   └── logger.go     # Логгер
-├── requests/             # Директория с запросами
+│   │   └── logger.go      # Логгер
+│   ├── proto/
+│   │   |── envelope.go    # Кодирование
+│   │   └── response.proto # Protobuf
+├── requests/              # Директория с запросами
 │   ├── 1.json
 │   ├── 2.json
 │   └── ...
-├── responses/            # Директория с ответами (создается автоматически)
+├── responses/             # Директория с ответами (создается автоматически)
 │   ├── 1.json
 │   ├── 2.json
 │   └── ...
-├── vendor/               # Внешние зависисмости
+├── vendor/                # Внешние зависисмости
 │   └── ...
-├── go.mod                # Модуль Go
-├── Makefile              # Команды
-├── poster.go             # Основной файл программы
-└── README.md             # Документация
+├── go.mod                 # Модуль Go
+├── Makefile               # Команды
+├── poster.go              # Основной файл программы
+└── README.md              # Документация
 ```
 
 ## Architecture
@@ -77,7 +81,7 @@ requests/*.json
   [taskChan] --> workers (goroutines)
        |         |
        |         v
-       |    readFile() -> валидация JSON
+       |    readFile() -> валидация
        |         |
        |         v
        |    sendRequest() (HTTP POST)
@@ -92,7 +96,7 @@ requests/*.json
             сбор статистики
                   |
                   v
-            responses/*.json
+            responses/*.json | .pb
 ```
 Каждый воркер читает файл, отправляет запрос, сохраняет ответ. Используется общий пул соединений HTTP.
 
@@ -103,20 +107,20 @@ goos: darwin
 goarch: arm64
 pkg: poster
 cpu: Apple M4
-BenchmarkReadFile/single/1KB-10                   157873              7566 ns/op             408 B/op          4 allocs/op
-BenchmarkReadFile/single/100KB-10                 117807             10322 ns/op             408 B/op          4 allocs/op
-BenchmarkReadFile/single/1MB-10                    40971             30756 ns/op             433 B/op          4 allocs/op
-BenchmarkReadFile/single/10MB-10                    2521            468348 ns/op            4567 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-512-10                  40269             30195 ns/op             434 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-1024-10                 40161             30518 ns/op             434 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-4096-10                 40108             29763 ns/op             434 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-16384-10                39710             30712 ns/op             434 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-65536-10                39368             30156 ns/op             434 B/op          4 allocs/op
-BenchmarkReadFile/buffer-sizes/cap-1048576-10              39997             30091 ns/op             408 B/op          4 allocs/op
-BenchmarkReadFile/parallel-10                              50916             22778 ns/op             614 B/op          4 allocs/op
-BenchmarkSendRequest/small-10                              39940             29297 ns/op            8217 B/op         86 allocs/op
-BenchmarkSendRequest/medium-10                             39783             30068 ns/op           10109 B/op         90 allocs/op
-BenchmarkSendRequest/large-10                              33134             34793 ns/op           40885 B/op         99 allocs/op
-Benchmark_saveResponse/indent-10                           38046             28817 ns/op            1770 B/op          7 allocs/op
-Benchmark_saveResponse/no-indent-10                        42140             26645 ns/op             328 B/op          4 allocs/op
+BenchmarkReadFile/single/1KB-10                   161312              7528 ns/op             408 B/op          4 allocs/op
+BenchmarkReadFile/single/100KB-10                  98797             10201 ns/op             409 B/op          4 allocs/op
+BenchmarkReadFile/single/1MB-10                    41065             29319 ns/op             433 B/op          4 allocs/op
+BenchmarkReadFile/single/10MB-10                    2601            392454 ns/op            4439 B/op          4 allocs/op
+BenchmarkReadFile/buffer/cap-512-10                40658             29724 ns/op             433 B/op          4 allocs/op
+BenchmarkReadFile/buffer/cap-1024-10               40047             29640 ns/op             434 B/op          4 allocs/op
+BenchmarkReadFile/buffer/cap-4096-10               40303             30145 ns/op             434 B/op          4 allocs/op
+BenchmarkReadFile/buffer/cap-16384-10              40112             30253 ns/op             434 B/op          4 allocs/op
+BenchmarkReadFile/buffer/cap-65536-10              40136             30055 ns/op             434 B/op          4 allocs/op
+BenchmarkReadFile/buffer/cap-1048576-10            40082             29849 ns/op             408 B/op          4 allocs/op
+BenchmarkReadFile/parallel-10                      52100             22643 ns/op             609 B/op          4 allocs/op
+BenchmarkSendRequest/small-10                      39844             29145 ns/op            8220 B/op         86 allocs/op
+BenchmarkSendRequest/medium-10                     39238             29984 ns/op           10118 B/op         90 allocs/op
+BenchmarkSendRequest/large-10                      34771             34104 ns/op           40959 B/op         99 allocs/op
+Benchmark_saveResponse/indent-10                   42356             27487 ns/op            1770 B/op          7 allocs/op
+Benchmark_saveResponse/no-indent-10                46374             26855 ns/op             328 B/op          4 allocs/op
 ```

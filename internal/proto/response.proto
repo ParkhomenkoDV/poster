@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package poster.v1;
+
+option go_package = "poster/internal/proto";
+
+// Ответ сервера, сохраненный при -format=pb
+//
+// Тело ответа кладется как есть.
+message Response {
+    int32 status = 1; // HTTP статус-код
+    string name = 2; // имя файла запроса
+    bytes body = 3; // тело ответа
+}

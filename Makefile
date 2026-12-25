@@ -35,7 +35,7 @@ vendor:
 	go mod tidy
 	go mod vendor
 
-	$(CARGO) vendor
+	# $(CARGO) vendor
 
 install:
 	@echo "$(BLUE)Installing dependencies...$(RESET)"
@@ -45,7 +45,7 @@ format:
 	@echo "$(BLUE)Formatting code...$(RESET)"
 	go fmt ./...
 
-	$(CARGO) fmt
+	# $(CARGO) fmt
 
 field:
 	@echo "$(BLUE)Fielding code...$(RESET)"
@@ -59,7 +59,7 @@ test:
 	@echo "$(BLUE)Running tests...$(RESET)"
 	go test ./... -cover
 
-	$(CARGO) test
+	# $(CARGO) test
 
 cover:
 	@echo "$(BLUE)Running coverage...$(RESET)"
@@ -70,7 +70,7 @@ bench:
 	@echo "$(BLUE)Running benchmarks...$(RESET)"
 	go test ./... -bench=. -benchmem -benchtime 1s -count=1
 
-	$(CARGO) bench
+	# $(CARGO) bench
 
 pprof:
 	@echo "$(BLUE)Running profiling...$(RESET)"
@@ -101,7 +101,7 @@ build:
 	@echo "$(BLUE)Building project...$(RESET)"
 	go build -o poster poster.go
 
-	$(CARGO) build --release
+	# $(CARGO) build --release
 
 clean:
 	@echo "$(BLUE)Cleaning project...$(RESET)"
@@ -110,4 +110,4 @@ clean:
 	rm -rf .coverage htmlcov
 	go clean -testcache -modcache
 
-	$(CARGO) clean
+	# $(CARGO) clean

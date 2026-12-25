@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"poster/internal/config"
 	"testing"
 	"time"
 )
@@ -68,7 +69,7 @@ func BenchmarkReadFile(b *testing.B) {
 		}
 	})
 
-	b.Run("buffer-sizes", func(b *testing.B) {
+	b.Run("buffer", func(b *testing.B) {
 		const fileSize = 1 << 20
 		filePath, ok := files["1MB"]
 		if !ok {
@@ -144,8 +145,13 @@ func BenchmarkSendRequest(b *testing.B) {
 			MaxIdleConns:        100,
 			MaxIdleConnsPerHost: 100,
 			MaxConnsPerHost:     100,
-			IdleConnTimeout:     90 * time.Second,
-			DisableCompression:  true,
+
+			WriteBufferSize: 64 * KB,
+			ReadBufferSize:  64 * KB,
+
+			IdleConnTimeout:       90 * time.Second,
+			ResponseHeaderTimeout: 30 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
 		},
 	}
 
@@ -187,9 +193,9 @@ func BenchmarkSendRequest(b *testing.B) {
 func Benchmark_saveResponse(b *testing.B) {
 	dir := b.TempDir()
 
-	testData := map[string]interface{}{
+	testData := map[string]any{
 		"status": "ok",
-		"data": map[string]interface{}{
+		"data": map[string]any{
 			"id":    12345,
 			"name":  "benchmark-test",
 			"items": []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
@@ -205,20 +211,39 @@ func Benchmark_saveResponse(b *testing.B) {
 	}
 
 	const fileName = "response.json"
+	buf := make([]byte, 0, 4096)
 
 	b.ResetTimer()
-	b.Run("indent", func(b *testing.B) {
+	b.Run("json+indent", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			if err := saveResponse(fileName, response, dir, true); err != nil {
+			if err := saveResponse(&config.Config{Indent: true, Format: config.FormatJSON}, fileName, dir, http.StatusOK, response, &buf); err != nil {
 				b.Fatal(err)
 			}
 		}
 	})
 
 	b.ResetTimer()
-	b.Run("no-indent", func(b *testing.B) {
+	b.Run("json+no-indent", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			if err := saveResponse(fileName, response, dir, false); err != nil {
+			if err := saveResponse(&config.Config{Indent: false, Format: config.FormatJSON}, fileName, dir, http.StatusOK, response, &buf); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.ResetTimer()
+	b.Run("pb+indent", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			if err := saveResponse(&config.Config{Indent: true, Format: config.FormatPB}, fileName, dir, http.StatusOK, response, &buf); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.ResetTimer()
+	b.Run("pb+no-indent", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			if err := saveResponse(&config.Config{Indent: false, Format: config.FormatPB}, fileName, dir, http.StatusOK, response, &buf); err != nil {
 				b.Fatal(err)
 			}
 		}

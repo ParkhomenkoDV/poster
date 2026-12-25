@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"poster/internal/config"
+	"poster/internal/proto"
 )
 
 // TestReadFile проверяет чтение файлов.
@@ -71,18 +72,14 @@ func TestReadFile(t *testing.T) {
 
 // TestSaveResponse проверяет сохранение ответов.
 func TestSaveResponse(t *testing.T) {
-	tmpDir := t.TempDir()
-	responsesDir := filepath.Join(tmpDir, "responses")
-	if err := os.MkdirAll(responsesDir, 0755); err != nil {
-		t.Fatal(err)
-	}
+	responsesDir := t.TempDir()
 
 	validJSON := []byte(`{"key":"value"}`)
 	invalidJSON := []byte(`not json`)
 
 	t.Run("без форматирования", func(t *testing.T) {
 		filename := "resp1.json"
-		err := saveResponse(filename, validJSON, responsesDir, false)
+		err := saveResponse(&config.Config{Format: config.FormatJSON, Indent: false}, filename, responsesDir, http.StatusOK, validJSON, nil)
 		if err != nil {
 			t.Fatalf("не ожидалась ошибка: %v", err)
 		}
@@ -98,7 +95,7 @@ func TestSaveResponse(t *testing.T) {
 
 	t.Run("с форматированием (валидный JSON)", func(t *testing.T) {
 		filename := "resp2.json"
-		err := saveResponse(filename, validJSON, responsesDir, true)
+		err := saveResponse(&config.Config{Format: config.FormatJSON, Indent: true}, filename, responsesDir, http.StatusOK, validJSON, nil)
 		if err != nil {
 			t.Fatalf("не ожидалась ошибка: %v", err)
 		}
@@ -119,7 +116,13 @@ func TestSaveResponse(t *testing.T) {
 
 	t.Run("с форматированием (невалидный JSON) – сохраняется как есть", func(t *testing.T) {
 		filename := "resp3.json"
-		err := saveResponse(filename, invalidJSON, responsesDir, true)
+		err := saveResponse(&config.Config{Format: config.FormatJSON, Indent: true},
+			filename,
+			responsesDir,
+			http.StatusOK,
+			invalidJSON,
+			nil,
+		)
 		if err != nil {
 			t.Fatalf("не ожидалась ошибка: %v", err)
 		}
@@ -130,6 +133,131 @@ func TestSaveResponse(t *testing.T) {
 		}
 		if !bytes.Equal(read, invalidJSON) {
 			t.Errorf("сохранённые данные = %q, ожидалось исходное %q", read, invalidJSON)
+		}
+	})
+
+	buf := make([]byte, 0, 64)
+
+	t.Run("статус, имя файла и тело читаются обратно", func(t *testing.T) {
+		body := []byte(`{"key":"value"}`)
+		err := saveResponse(
+			&config.Config{Format: config.FormatPB, Indent: false},
+			"1.json",
+			responsesDir,
+			http.StatusCreated,
+			body,
+			&buf,
+		)
+		if err != nil {
+			t.Fatalf("не ожидалась ошибка: %v", err)
+		}
+
+		raw, err := os.ReadFile(filepath.Join(responsesDir, "1.pb"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got proto.Response
+		if err := proto.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("разбор записанного конверта: %v", err)
+		}
+		if got.Status != int32(http.StatusCreated) {
+			t.Errorf("Status = %d, ожидалось %d", got.Status, http.StatusCreated)
+		}
+		if got.Name != "1.json" {
+			t.Errorf("Name = %q, ожидалось %q", got.Name, "1.json")
+		}
+		if !bytes.Equal(got.Body, body) {
+			t.Errorf("Body = %q, ожидалось %q", got.Body, body)
+		}
+	})
+
+	t.Run("форматирование применяется к телу внутри конверта", func(t *testing.T) {
+		body := []byte(`{"key":"value"}`)
+		err := saveResponse(
+			&config.Config{Format: config.FormatPB, Indent: true},
+			"indent.json",
+			responsesDir,
+			http.StatusOK,
+			body,
+			&buf,
+		)
+		if err != nil {
+			t.Fatalf("не ожидалась ошибка: %v", err)
+		}
+
+		raw, err := os.ReadFile(filepath.Join(responsesDir, "indent.pb"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got proto.Response
+		if err := proto.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("разбор записанного конверта: %v", err)
+		}
+
+		var formatted bytes.Buffer
+		if err := json.Indent(&formatted, body, "", " "); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got.Body, formatted.Bytes()) {
+			t.Errorf("Body = %q, ожидалось форматированное %q", got.Body, formatted.Bytes())
+		}
+	})
+
+	t.Run("пустое тело сохраняет только статус и имя", func(t *testing.T) {
+		err := saveResponse(
+			&config.Config{Format: config.FormatPB, Indent: false},
+			"empty.json",
+			responsesDir,
+			http.StatusNoContent,
+			nil,
+			&buf,
+		)
+		if err != nil {
+			t.Fatalf("не ожидалась ошибка: %v", err)
+		}
+
+		raw, err := os.ReadFile(filepath.Join(responsesDir, "empty.pb"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got proto.Response
+		if err := proto.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("разбор записанного конверта: %v", err)
+		}
+		if got.Status != int32(http.StatusNoContent) {
+			t.Errorf("Status = %d, ожидалось %d", got.Status, http.StatusNoContent)
+		}
+		if len(got.Body) != 0 {
+			t.Errorf("Body = %q, ожидалось пустое", got.Body)
+		}
+	})
+
+	t.Run("переиспользованный буфер не дописывает старый хвост", func(t *testing.T) {
+		big := bytes.Repeat([]byte("a"), 4*1024)
+		for _, body := range [][]byte{big, []byte(`{"small":true}`)} {
+			err := saveResponse(
+				&config.Config{Format: config.FormatPB, Indent: false},
+				"reuse.json",
+				responsesDir,
+				http.StatusOK,
+				body,
+				&buf,
+			)
+			if err != nil {
+				t.Fatalf("не ожидалась ошибка: %v", err)
+			}
+		}
+
+		raw, err := os.ReadFile(filepath.Join(responsesDir, "reuse.pb"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got proto.Response
+		if err := proto.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("разбор записанного конверта: %v", err)
+		}
+		if want := []byte(`{"small":true}`); !bytes.Equal(got.Body, want) {
+			t.Errorf("Body = %d байт, ожидалось %q", len(got.Body), want)
 		}
 	})
 }
