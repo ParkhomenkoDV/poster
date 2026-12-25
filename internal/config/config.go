@@ -14,7 +14,6 @@ var logLevels = []string{"", "debug", "info", "warn", "error"}
 type Config struct {
 	URL     string `doc:"Адрес сервера"`
 	Req     string `doc:"Директория с запросами json"`
-	Res     string `doc:"Директория с ответами"`
 	Log     string `doc:"Уровень логирования ('', 'debug', 'info', 'warn', 'error')"`
 	Timeout int    `doc:"Max время для ответа"`
 	Workers int    `doc:"Количество параллельных работников"`

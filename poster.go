@@ -399,6 +399,10 @@ func saveResponse(cfg *config.Config, fileName, dir string, statusCode int, body
 		// Если форматирование не удалось (возможно, response не JSON), сохраняем как есть
 	}
 
+	if cfg.JSON {
+		filePath := filepath.Join(dir, fileName)
+		return os.WriteFile(filePath, body, 0644)
+	}
 	if cfg.PB {
 		envelope := proto.Response{Status: int32(statusCode), Name: fileName, Body: body}
 		buf := (*encodeBuf)[:0]
@@ -409,8 +413,9 @@ func saveResponse(cfg *config.Config, fileName, dir string, statusCode int, body
 		*encodeBuf = buf
 		body = buf
 		fileName = strings.TrimSuffix(fileName, ".json") + ".pb"
+		filePath := filepath.Join(dir, fileName)
+		return os.WriteFile(filePath, body, 0644)
 	}
 
-	filePath := filepath.Join(dir, fileName)
-	return os.WriteFile(filePath, body, 0644)
+	return nil
 }

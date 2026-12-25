@@ -33,7 +33,8 @@ go run poster.go [-url <URL>] [-req <dir>] [-indent] [-format FMT] [-timeout N] 
 `url`       | URL сервера для отправки запросов       | `http://localhost:8080/execute`
 `req`       | Директория с JSON-файлами запросов      | `./requests`
 `indent`    | Форматирование ответа                   | `false`
-`format`    | Формат сохранения ответа (`json`, `pb`) | `json`
+`json`      | Формат сохранения ответа в .json        | `false`
+`pb`        | Формат сохранения ответа в .pb          | `false`
 `timeout`   | Таймаут HTTP-запросов (секунды)         | `10`
 `workers`   | Количество параллельных воркеров        | `runtime.NumCPU()`
 `log`       | Уровень логирования (`""`, `debug`, `info`, `warn`, `error`) | `""` (не логировать)
