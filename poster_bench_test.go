@@ -1,90 +1,141 @@
 package main
 
 import (
-	"context" // <-- добавлен импорт
-	"encoding/json"
-	"fmt"
-	"io"
+	"bytes"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"poster/internal/config"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/ParkhomenkoDV/progress"
+
+	"poster/internal/config"
 )
 
-// generateData создаёт срез байт указанного размера, заполненный повторяющимся паттерном
-func generateData(size int64) []byte {
-	data := make([]byte, size)
-	for i := range data {
-		data[i] = byte(i % 256)
+// Имена под-бенчмарков — латиницей и без пробелов: их разбирают benchstat и фильтры -bench.
+
+// benchFile создаёт файл заданного размера и возвращает путь к нему.
+func benchFile(tb testing.TB, dir, name string, size int) string {
+	tb.Helper()
+
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), size), 0o644); err != nil {
+		tb.Fatalf("создание %s: %v", name, err)
 	}
-	return data
+
+	return path
 }
 
-// BenchmarkReadFile измеряет производительность чтения файлов
-// с переиспользованием буфера для разных размеров.
-func BenchmarkReadFile(b *testing.B) {
-	tempDir := b.TempDir()
+// benchPayload собирает валидный JSON длиной ровно size байт.
+func benchPayload(tb testing.TB, size int) []byte {
+	tb.Helper()
 
+	const envelope = `{"data":""}`
+	if size <= len(envelope) {
+		tb.Fatalf("размер %d меньше служебной обёртки %d байт", size, len(envelope))
+	}
+
+	return []byte(`{"data":"` + strings.Repeat("a", size-len(envelope)) + `"}`)
+}
+
+// benchJSONFile создаёт файл запроса заданного размера: содержимое — валидный JSON, иначе
+// конвейер отбраковывает файл ещё до отправки запроса.
+func benchJSONFile(tb testing.TB, dir, name string, size int) string {
+	tb.Helper()
+
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, benchPayload(tb, size), 0o644); err != nil {
+		tb.Fatalf("создание %s: %v", name, err)
+	}
+
+	return path
+}
+
+// BenchmarkReadFile сравнивает чтение с переиспользуемым буфером с чтением os.ReadFile,
+// а также измеряет цену разового выделения буфера под файл.
+func BenchmarkReadFile(b *testing.B) {
 	sizes := []struct {
 		name string
-		size int64
+		size int
 	}{
-		{"1KB", 1 << 10},
-		{"100KB", 100 << 10},
-		{"1MB", 1 << 20},
-		{"10MB", 10 << 20},
+		{name: "1KB", size: KB},
+		{name: "64KB", size: 64 * KB},
+		{name: "1MB", size: 1 << 20},
+		{name: "10MB", size: 10 << 20},
 	}
 
-	files := make(map[string]string)
+	dir := b.TempDir()
+	paths := make(map[string]string, len(sizes))
 	for _, s := range sizes {
-		filePath := filepath.Join(tempDir, s.name+".txt")
-		if err := os.WriteFile(filePath, generateData(s.size), 0644); err != nil {
-			b.Fatalf("создание файла %s: %v", s.name, err)
-		}
-		files[s.name] = filePath
+		paths[s.name] = benchFile(b, dir, s.name+".json", s.size)
 	}
 
-	initialBufCap := 1024
-
-	b.Run("single", func(b *testing.B) {
+	b.Run("reused-buffer", func(b *testing.B) {
 		for _, s := range sizes {
-			filePath := files[s.name]
+			path := paths[s.name]
+
 			b.Run(s.name, func(b *testing.B) {
-				buf := make([]byte, 0, initialBufCap)
+				buf := make([]byte, 0, 32*KB) // начальный буфер воркера
+
+				b.ReportAllocs()
+				b.SetBytes(int64(s.size))
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
-					data, size, err := readFile(filePath, &buf)
+
+				for b.Loop() {
+					data, size, err := readFile(path, &buf)
 					if err != nil {
-						b.Fatalf("readFile error: %v", err)
+						b.Fatalf("readFile: %v", err)
 					}
 					if int64(len(data)) != size {
-						b.Fatalf("размер данных %d не совпадает с размером файла %d", len(data), size)
+						b.Fatalf("прочитано %d байт из %d", len(data), size)
 					}
-					_ = data
 				}
 			})
 		}
 	})
 
-	b.Run("buffer", func(b *testing.B) {
-		const fileSize = 1 << 20
-		filePath, ok := files["1MB"]
-		if !ok {
-			b.Skip("файл 1MB не создан")
-		}
+	b.Run("os-read-file", func(b *testing.B) {
+		for _, s := range sizes {
+			path := paths[s.name]
 
-		bufferSizes := []int{512, 1024, 4096, 16 * 1024, 64 * 1024, 1024 * 1024}
-		for _, capSize := range bufferSizes {
-			b.Run(fmt.Sprintf("cap-%d", capSize), func(b *testing.B) {
-				buf := make([]byte, 0, capSize)
+			b.Run(s.name, func(b *testing.B) {
+				b.ReportAllocs()
+				b.SetBytes(int64(s.size))
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
-					_, _, err := readFile(filePath, &buf)
+
+				for b.Loop() {
+					data, err := os.ReadFile(path)
 					if err != nil {
-						b.Fatal(err)
+						b.Fatalf("os.ReadFile: %v", err)
+					}
+					if len(data) != s.size {
+						b.Fatalf("прочитано %d байт из %d", len(data), s.size)
+					}
+				}
+			})
+		}
+	})
+
+	// Буфер пустой перед каждым чтением: измеряется выделение памяти под размер файла,
+	// которое воркер платит один раз на росте буфера.
+	b.Run("buffer-alloc", func(b *testing.B) {
+		for _, s := range sizes {
+			path := paths[s.name]
+
+			b.Run(s.name, func(b *testing.B) {
+				b.ReportAllocs()
+				b.SetBytes(int64(s.size))
+				b.ResetTimer()
+
+				for b.Loop() {
+					buf := make([]byte, 0, 512)
+					if _, _, err := readFile(path, &buf); err != nil {
+						b.Fatalf("readFile: %v", err)
 					}
 				}
 			})
@@ -92,96 +143,100 @@ func BenchmarkReadFile(b *testing.B) {
 	})
 
 	b.Run("parallel", func(b *testing.B) {
-		const fileSize = 1 << 20
-		filePath, ok := files["1MB"]
-		if !ok {
-			b.Skip("файл 1MB не создан")
-		}
+		const size = 1 << 20
+		path := paths["1MB"]
+
+		b.ReportAllocs()
+		b.SetBytes(size)
 
 		b.RunParallel(func(pb *testing.PB) {
-			buf := make([]byte, 0, 1024)
+			buf := make([]byte, 0, 32*KB)
+
 			for pb.Next() {
-				_, _, err := readFile(filePath, &buf)
-				if err != nil {
-					b.Fatal(err)
+				if _, _, err := readFile(path, &buf); err != nil {
+					b.Fatalf("readFile: %v", err)
 				}
 			}
 		})
 	})
 }
 
-// testHandler возвращает фиксированный JSON-ответ со статусом 200
-func testHandler(w http.ResponseWriter, r *http.Request) {
-	_, _ = io.ReadAll(r.Body)
-	defer r.Body.Close()
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(`{"status":"ok","message":"benchmark"}`))
-}
-
-// generateJSON создаёт JSON-объект указанного размера (приблизительно)
-func generateJSON(size int) []byte {
-	data := make([]byte, size)
-	for i := range data {
-		data[i] = 'a'
-	}
-	obj := map[string]interface{}{
-		"id":   12345,
-		"data": string(data),
-	}
-	jsonBytes, _ := json.Marshal(obj)
-	return jsonBytes
-}
-
-// BenchmarkSendRequest измеряет производительность отправки HTTP-запросов
-// с разными размерами полезной нагрузки.
+// BenchmarkSendRequest измеряет round-trip одного запроса через sendRequest; сервер отвечает эхом.
 func BenchmarkSendRequest(b *testing.B) {
-	server := httptest.NewServer(http.HandlerFunc(testHandler))
-	defer server.Close()
-
-	client := &http.Client{
-		Transport: &http.Transport{
-			MaxIdleConns:        100,
-			MaxIdleConnsPerHost: 100,
-			MaxConnsPerHost:     100,
-
-			WriteBufferSize: 64 * KB,
-			ReadBufferSize:  64 * KB,
-
-			IdleConnTimeout:       90 * time.Second,
-			ResponseHeaderTimeout: 30 * time.Second,
-			TLSHandshakeTimeout:   10 * time.Second,
-		},
-	}
-
-	ctx := context.Background() // <-- создаём контекст
-
-	smallPayload := []byte(`{"id":1,"name":"test"}`)
-	mediumPayload := generateJSON(1024)
-	largePayload := generateJSON(10240)
-
-	testCases := []struct {
+	sizes := []struct {
 		name string
-		data []byte
+		size int
 	}{
-		{"small", smallPayload},
-		{"medium", mediumPayload},
-		{"large", largePayload},
+		{name: "small", size: 24},
+		{name: "1KB", size: KB},
+		{name: "10KB", size: 10 * KB},
+		{name: "64KB", size: 64 * KB},
 	}
 
-	for _, tc := range testCases {
-		b.Run(tc.name, func(b *testing.B) {
-			// Прогрев
-			_, _, err := sendRequest(ctx, client, server.URL, tc.data) // <-- передаём ctx
-			if err != nil {
-				b.Fatalf("прогрев failed: %v", err)
+	payloads := make(map[string][]byte, len(sizes))
+	for _, s := range sizes {
+		payloads[s.name] = benchPayload(b, s.size)
+	}
+
+	stub, _ := echoServer(b)
+	ctx := b.Context()
+
+	for _, s := range sizes {
+		payload := payloads[s.name]
+
+		b.Run(s.name, func(b *testing.B) {
+			client := testClient(1)
+
+			// Один запрос прогревает соединение, иначе первый замер включает handshake TCP.
+			if _, _, err := sendRequest(ctx, client, stub.URL, payload); err != nil {
+				b.Fatalf("прогрев соединения: %v", err)
 			}
 
+			b.ReportAllocs()
+			b.SetBytes(int64(len(payload)))
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				_, _, err := sendRequest(ctx, client, server.URL, tc.data) // <-- передаём ctx
-				if err != nil {
+
+			for b.Loop() {
+				if _, _, err := sendRequest(ctx, client, stub.URL, payload); err != nil {
+					b.Fatalf("sendRequest: %v", err)
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkSaveResponse измеряет запись ответа на диск в четырёх режимах формата.
+// Директория своя у каждого режима, чтобы запись одного режима не мешала другому.
+func BenchmarkSaveResponse(b *testing.B) {
+	body := benchPayload(b, 8*KB)
+
+	modes := []struct {
+		name   string
+		indent bool
+		format string
+	}{
+		{name: "json", format: config.FormatJSON},
+		{name: "json-indent", format: config.FormatJSON, indent: true},
+		{name: "pb", format: config.FormatPB},
+		{name: "pb-indent", format: config.FormatPB, indent: true},
+	}
+
+	for _, mode := range modes {
+		b.Run(mode.name, func(b *testing.B) {
+			dir := filepath.Join(b.TempDir(), mode.name)
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				b.Fatal(err)
+			}
+
+			cfg := &config.Config{Format: mode.format, Indent: mode.indent}
+			buf := make([]byte, 0, 8*KB)
+
+			b.ReportAllocs()
+			b.SetBytes(int64(len(body)))
+			b.ResetTimer()
+
+			for b.Loop() {
+				if err := saveResponse(cfg, "response.json", dir, http.StatusOK, body, &buf); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -189,63 +244,141 @@ func BenchmarkSendRequest(b *testing.B) {
 	}
 }
 
-// Benchmark_saveResponse измеряет производительность сохранения ответов в двух режимах: с форматированием JSON и без.
-func Benchmark_saveResponse(b *testing.B) {
-	dir := b.TempDir()
+// BenchmarkWork измеряет рабочий цикл воркера: чтение файла, запрос и сохранение ответа.
+// Прогресс-бар не запускается, поэтому в замер попадает только обработка файла, а фан-аут
+// задач остаётся за BenchmarkPost.
+func BenchmarkWork(b *testing.B) {
+	const requestSize = 4 * KB
 
-	testData := map[string]any{
-		"status": "ok",
-		"data": map[string]any{
-			"id":    12345,
-			"name":  "benchmark-test",
-			"items": []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
-			"meta": map[string]string{
-				"version": "1.0",
-				"env":     "prod",
-			},
-		},
-	}
-	response, err := json.Marshal(testData)
-	if err != nil {
-		b.Fatal(err)
+	stub, _ := echoServer(b)
+
+	reqDir := b.TempDir()
+	file := benchJSONFile(b, reqDir, "request.json", requestSize)
+
+	cfg := &config.Config{
+		URL:     stub.URL,
+		Req:     reqDir,
+		Format:  config.FormatJSON,
+		Timeout: 30,
 	}
 
-	const fileName = "response.json"
-	buf := make([]byte, 0, 4096)
+	bar := progress.New(time.Second, "bench", 50, uint64(b.N), false, false, false)
 
-	b.ResetTimer()
-	b.Run("json+indent", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			if err := saveResponse(&config.Config{Indent: true, Format: config.FormatJSON}, fileName, dir, http.StatusOK, response, &buf); err != nil {
-				b.Fatal(err)
-			}
-		}
+	b.Run("serial", func(b *testing.B) {
+		b.SetBytes(requestSize)
+		benchWork(b, cfg, bar, 1, file, b.TempDir())
 	})
 
-	b.ResetTimer()
-	b.Run("json+no-indent", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			if err := saveResponse(&config.Config{Indent: false, Format: config.FormatJSON}, fileName, dir, http.StatusOK, response, &buf); err != nil {
-				b.Fatal(err)
-			}
-		}
+	b.Run("parallel", func(b *testing.B) {
+		b.SetBytes(requestSize)
+		benchWork(b, cfg, bar, runtime.NumCPU(), file, b.TempDir())
 	})
+}
 
-	b.ResetTimer()
-	b.Run("pb+indent", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			if err := saveResponse(&config.Config{Indent: true, Format: config.FormatPB}, fileName, dir, http.StatusOK, response, &buf); err != nil {
-				b.Fatal(err)
-			}
-		}
-	})
+// benchWork прогоняет b.N файлов через указанное число воркеров, потребляя по одному
+// результату на итерацию.
+func benchWork(b *testing.B, cfg *config.Config, bar *progress.Bar, workers int, file, respDir string) {
+	b.Helper()
 
-	b.ResetTimer()
-	b.Run("pb+no-indent", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			if err := saveResponse(&config.Config{Indent: false, Format: config.FormatPB}, fileName, dir, http.StatusOK, response, &buf); err != nil {
-				b.Fatal(err)
+	ctx := b.Context()
+	tasks := make(chan string)
+	results := make(chan result, workers*8)
+
+	var wg sync.WaitGroup
+
+	client := testClient(workers)
+	for range workers {
+		wg.Add(1)
+		go work(ctx, cfg, bar, client, respDir, tasks, results, &wg)
+	}
+
+	go func() {
+		defer close(tasks)
+		for range b.N {
+			select {
+			case tasks <- file:
+			case <-ctx.Done():
+				return
 			}
 		}
-	})
+	}()
+
+	b.ReportAllocs()
+	b.ResetTimer()
+
+	for range b.N {
+		select {
+		case res := <-results:
+			if res.err != nil {
+				b.Fatalf("обработка файла %s: %v", res.fileName, res.err)
+			}
+		case <-ctx.Done():
+			b.Fatal("контекст теста завершён до сбора результатов")
+		}
+	}
+
+	b.StopTimer()
+	wg.Wait()
+}
+
+// BenchmarkPost измеряет полный конвейер вместе с фан-аутом задач и сбором результатов.
+func BenchmarkPost(b *testing.B) {
+	sizes := []struct {
+		name    string
+		files   int
+		workers int
+	}{
+		{name: "100files-1worker", files: 100, workers: 1},
+		{name: "100files-cpu", files: 100, workers: runtime.NumCPU()},
+		{name: "1000files-cpu", files: 1000, workers: runtime.NumCPU()},
+	}
+
+	const requestSize = 4 * KB
+
+	stub, _ := echoServer(b)
+	for _, s := range sizes {
+		b.Run(s.name, func(b *testing.B) {
+			reqDir := filepath.Join(b.TempDir(), "requests")
+			respDir := filepath.Join(b.TempDir(), "responses")
+			if err := os.MkdirAll(reqDir, 0o755); err != nil {
+				b.Fatal(err)
+			}
+			if err := os.MkdirAll(respDir, 0o755); err != nil {
+				b.Fatal(err)
+			}
+
+			paths := make([]string, s.files)
+			total := 0
+			for i := range s.files {
+				paths[i] = benchJSONFile(b, reqDir, "request-"+strconv.Itoa(i)+".json", requestSize)
+				total += requestSize
+			}
+
+			cfg := &config.Config{
+				URL:     stub.URL,
+				Req:     reqDir,
+				Format:  config.FormatJSON,
+				Timeout: 60,
+				Workers: s.workers,
+			}
+			client := testClient(s.workers)
+			ctx := b.Context()
+
+			b.ReportAllocs()
+			b.SetBytes(int64(total))
+			b.ResetTimer()
+
+			for b.Loop() {
+				results := post(cfg, ctx, paths, respDir, client)
+				if len(results) != s.files {
+					b.Fatalf("результатов %d, ожидалось %d", len(results), s.files)
+				}
+				for _, res := range results {
+					if res.err != nil {
+						b.Fatalf("обработка файла %s: %v", res.fileName, res.err)
+					}
+				}
+			}
+		})
+	}
 }

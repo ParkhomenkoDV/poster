@@ -25,16 +25,17 @@
 2. Запустить Poster командой:
  
 ```bash
-go run poster.go [-url <URL>] [-req <dir>] [-indent] [-timeout N] [-workers N] [-log S]
+go run poster.go [-url <URL>] [-req <dir>] [-indent] [-format FMT] [-timeout N] [-workers N] [-log S]
 ```
 
-Флаг        | Описание                           | По умолчанию
-------------|------------------------------------|------------------------------
-`url`       | URL сервера для отправки запросов  | `http://localhost:8080/execute`
-`req`       | Директория с JSON-файлами запросов | `./requests`
-`indent`    | Форматирование ответа              | `false`
-`timeout`   | Таймаут HTTP-запросов (секунды)    | `10`
-`workers`   | Количество параллельных воркеров   | `runtime.NumCPU()`
+Флаг        | Описание                                | По умолчанию
+------------|-----------------------------------------|------------------------------
+`url`       | URL сервера для отправки запросов       | `http://localhost:8080/execute`
+`req`       | Директория с JSON-файлами запросов      | `./requests`
+`indent`    | Форматирование ответа                   | `false`
+`format`    | Формат сохранения ответа (`json`, `pb`) | `json`
+`timeout`   | Таймаут HTTP-запросов (секунды)         | `10`
+`workers`   | Количество параллельных воркеров        | `runtime.NumCPU()`
 `log`       | Уровень логирования (`""`, `debug`, `info`, `warn`, `error`) | `""` (не логировать)
 
 3. Результат прогона находится в директории `responses`
@@ -107,20 +108,30 @@ goos: darwin
 goarch: arm64
 pkg: poster
 cpu: Apple M4
-BenchmarkReadFile/single/1KB-10                   161312              7528 ns/op             408 B/op          4 allocs/op
-BenchmarkReadFile/single/100KB-10                  98797             10201 ns/op             409 B/op          4 allocs/op
-BenchmarkReadFile/single/1MB-10                    41065             29319 ns/op             433 B/op          4 allocs/op
-BenchmarkReadFile/single/10MB-10                    2601            392454 ns/op            4439 B/op          4 allocs/op
-BenchmarkReadFile/buffer/cap-512-10                40658             29724 ns/op             433 B/op          4 allocs/op
-BenchmarkReadFile/buffer/cap-1024-10               40047             29640 ns/op             434 B/op          4 allocs/op
-BenchmarkReadFile/buffer/cap-4096-10               40303             30145 ns/op             434 B/op          4 allocs/op
-BenchmarkReadFile/buffer/cap-16384-10              40112             30253 ns/op             434 B/op          4 allocs/op
-BenchmarkReadFile/buffer/cap-65536-10              40136             30055 ns/op             434 B/op          4 allocs/op
-BenchmarkReadFile/buffer/cap-1048576-10            40082             29849 ns/op             408 B/op          4 allocs/op
-BenchmarkReadFile/parallel-10                      52100             22643 ns/op             609 B/op          4 allocs/op
-BenchmarkSendRequest/small-10                      39844             29145 ns/op            8220 B/op         86 allocs/op
-BenchmarkSendRequest/medium-10                     39238             29984 ns/op           10118 B/op         90 allocs/op
-BenchmarkSendRequest/large-10                      34771             34104 ns/op           40959 B/op         99 allocs/op
-Benchmark_saveResponse/indent-10                   42356             27487 ns/op            1770 B/op          7 allocs/op
-Benchmark_saveResponse/no-indent-10                46374             26855 ns/op             328 B/op          4 allocs/op
+BenchmarkReadFile/reused-buffer/1KB-10            152032              7592 ns/op         134.87 MB/s         408 B/op          4 allocs/op
+BenchmarkReadFile/reused-buffer/64KB-10           122576              9504 ns/op        6895.48 MB/s         408 B/op          4 allocs/op
+BenchmarkReadFile/reused-buffer/1MB-10             40846             29202 ns/op        35907.43 MB/s        433 B/op          4 allocs/op
+BenchmarkReadFile/reused-buffer/10MB-10             2504            450281 ns/op        23287.14 MB/s       4595 B/op          4 allocs/op
+BenchmarkReadFile/os-read-file/1KB-10             147192              8321 ns/op         123.06 MB/s        1560 B/op          5 allocs/op
+BenchmarkReadFile/os-read-file/64KB-10             97288             12177 ns/op        5381.98 MB/s       74136 B/op          5 allocs/op
+BenchmarkReadFile/os-read-file/1MB-10              15363             77912 ns/op        13458.38 MB/s    1057178 B/op          5 allocs/op
+BenchmarkReadFile/os-read-file/10MB-10              1606            685533 ns/op        15295.79 MB/s   10494363 B/op          5 allocs/op
+BenchmarkReadFile/buffer-alloc/1KB-10             148634              7964 ns/op         128.58 MB/s        1944 B/op          6 allocs/op
+BenchmarkReadFile/buffer-alloc/64KB-10            101112             11804 ns/op        5551.87 MB/s       66456 B/op          6 allocs/op
+BenchmarkReadFile/buffer-alloc/1MB-10              14641             80856 ns/op        12968.45 MB/s    1049498 B/op          6 allocs/op
+BenchmarkReadFile/buffer-alloc/10MB-10              1477            683147 ns/op        15349.20 MB/s   10486686 B/op          6 allocs/op
+BenchmarkReadFile/parallel-10                      52104             22847 ns/op        45895.87 MB/s        615 B/op          4 allocs/op
+BenchmarkSendRequest/small-10                      37426             31362 ns/op           0.77 MB/s        9742 B/op         98 allocs/op
+BenchmarkSendRequest/1KB-10                        36837             32574 ns/op          31.44 MB/s       13326 B/op        105 allocs/op
+BenchmarkSendRequest/10KB-10                       26389             43585 ns/op         234.94 MB/s       61818 B/op        123 allocs/op
+BenchmarkSendRequest/64KB-10                       12982             92181 ns/op         710.95 MB/s      308819 B/op        143 allocs/op
+BenchmarkSaveResponse/json-10                      43119             29867 ns/op         274.28 MB/s         328 B/op          4 allocs/op
+BenchmarkSaveResponse/json-indent-10               40130             30853 ns/op         265.52 MB/s       16829 B/op          5 allocs/op
+BenchmarkSaveResponse/pb-10                        34790             33576 ns/op         243.98 MB/s         344 B/op          5 allocs/op
+BenchmarkSaveResponse/pb-indent-10                 36807             33089 ns/op         247.58 MB/s       16842 B/op          6 allocs/op
+BenchmarkWork/serial-10                            15852             77552 ns/op          52.82 MB/s       31969 B/op        126 allocs/op
+BenchmarkWork/parallel-10                          50302             22810 ns/op         179.57 MB/s       30006 B/op        125 allocs/op
+BenchmarkPost/100files-1worker-10                    144           8310016 ns/op          49.29 MB/s     3290215 B/op      12697 allocs/op
+BenchmarkPost/100files-cpu-10                        297           4109869 ns/op          99.66 MB/s     3750602 B/op      12622 allocs/op
+BenchmarkPost/1000files-cpu-10                        32          35501923 ns/op         115.37 MB/s    30967929 B/op     125356 allocs/op
 ```

@@ -290,7 +290,7 @@ func work(
 				responseSize: 0,
 				duration:     time.Since(startTime),
 				statusCode:   statusCode,
-				err:          fmt.Errorf("отправка: %v", err),
+				err:          fmt.Errorf("отправка: %w", err),
 			}
 			bar.AddError(1)
 			bar.Add(1)
@@ -308,7 +308,7 @@ func work(
 				responseSize: len(response),
 				duration:     totalDuration,
 				statusCode:   statusCode,
-				err:          fmt.Errorf("saving response: %v", saveErr),
+				err:          fmt.Errorf("saving response: %w", saveErr),
 			}
 			bar.AddError(1)
 		} else {
@@ -332,13 +332,13 @@ func work(
 func readFile(dir string, buf *[]byte) ([]byte, int64, error) {
 	file, err := os.Open(dir)
 	if err != nil {
-		return nil, 0, fmt.Errorf("oppening file: %v", err)
+		return nil, 0, fmt.Errorf("oppening file: %w", err)
 	}
 	defer file.Close()
 
 	stat, err := file.Stat()
 	if err != nil {
-		return nil, 0, fmt.Errorf("getting file info: %v", err)
+		return nil, 0, fmt.Errorf("getting file info: %w", err)
 	}
 
 	fileSize := stat.Size()
@@ -352,7 +352,7 @@ func readFile(dir string, buf *[]byte) ([]byte, int64, error) {
 	data := (*buf)[:fileSize]
 	n, err := io.ReadFull(file, data)
 	if err != nil {
-		return nil, 0, fmt.Errorf("reading file: %v", err)
+		return nil, 0, fmt.Errorf("reading file: %w", err)
 	}
 
 	return data[:n], fileSize, nil

@@ -8,11 +8,11 @@ import (
 )
 
 // unhex разбирает эталонную последовательность байт из hex.
-func unhex(t *testing.T, s string) []byte {
-	t.Helper()
+func unhex(tb testing.TB, s string) []byte {
+	tb.Helper()
 	b, err := hex.DecodeString(s)
 	if err != nil {
-		t.Fatalf("разбор эталонного hex %q: %v", s, err)
+		tb.Fatalf("разбор эталонного hex %q: %v", s, err)
 	}
 	return b
 }
@@ -241,4 +241,49 @@ func TestMarshalAppendReusesBuffer(t *testing.T) {
 	if !bytes.HasPrefix(both, head) {
 		t.Error("MarshalAppend не сохранил содержимое dst")
 	}
+}
+
+// FuzzUnmarshal проверяет декодер, написанный вручную:
+// разбор не должен паниковать на произвольных байтах,
+// а разобранное сообщение — кодироваться и читаться обратно без потери полей.
+// Без флага -fuzz выполняются только затравки.
+func FuzzUnmarshal(f *testing.F) {
+	seeds := []string{
+		"", // пустой вход
+		"08c8011206312e6a736f6e1a0f7b226b6579223a2276616c7565227d", // все поля
+		"08ffffffffffffffff01120178",                               // отрицательный статус
+		"08cc01",                                                   // только статус
+		"0b01",                                                     // неподдерживаемая проводка
+		"1a0a616263",                                               // обрезанное тело
+		"f8ffffffff07",                                             // проводка fixed64 у последнего поля
+	}
+	for _, seed := range seeds {
+		f.Add(unhex(f, seed))
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		var got Response
+		if err := Unmarshal(data, &got); err != nil {
+			return
+		}
+
+		out := MarshalAppend(nil, &got)
+		if size := Size(&got); size != uint(len(out)) {
+			t.Errorf("Size = %d, длина кодирования %d", size, len(out))
+		}
+
+		var again Response
+		if err := Unmarshal(out, &again); err != nil {
+			t.Fatalf("повторный разбор кодирования %+v: %v", got, err)
+		}
+		if again.Status != got.Status {
+			t.Errorf("Status = %d, ожидалось %d", again.Status, got.Status)
+		}
+		if again.Name != got.Name {
+			t.Errorf("Name = %q, ожидалось %q", again.Name, got.Name)
+		}
+		if !bytes.Equal(again.Body, got.Body) {
+			t.Errorf("Body = %d байт, ожидалось %d байт", len(again.Body), len(got.Body))
+		}
+	})
 }
