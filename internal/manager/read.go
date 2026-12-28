@@ -3,8 +3,14 @@ package manager
 import (
 	"fmt"
 	"io"
+	"math"
 	"os"
+	"poster/internal/consts"
 )
+
+// initReadCap — стартовая ёмкость читательского буфера воркера:
+// типовое тело запроса помещается в неё без перераспределения на первом же файле.
+const initReadCap = 32 * consts.KB
 
 // readFile читает файл, переиспользуя буфер
 func readFile(dir string, buf *[]byte) ([]byte, uint64, error) {
@@ -38,12 +44,14 @@ func readFile(dir string, buf *[]byte) ([]byte, uint64, error) {
 
 // grow возвращает емкость не меньше need, наращивая имеющуюся в increase.
 func grow(capacity, need, increase uint64) uint64 {
-	switch {
-	case need <= capacity:
-		return capacity
-	case 0 < capacity && 0 < capacity*increase && need <= capacity*increase:
-		return capacity * increase
-	default:
+	if capacity == 0 || increase == 0 {
 		return need
 	}
+	if capacity > math.MaxUint64/increase {
+		return need // не можем безопасно умножить
+	}
+	if need <= capacity*increase {
+		return capacity * increase
+	}
+	return need
 }

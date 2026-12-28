@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"poster/internal/config"
-	"poster/internal/consts"
 	"sync"
 	"time"
 
@@ -103,13 +102,13 @@ func (m *Manager) work(
 	resultChan chan<- result,
 	mainFile *jsonlSink,
 ) {
-	buf := &buffers{read: make([]byte, 0, 32*consts.KB)}
+	buf := &buffers{read: make([]byte, 0, initReadCap)}
 	defer mainFile.flush(buf)
 
 	for fileDir := range taskChan {
 		select {
 		case <-ctx.Done():
-			return // остаток очереди не разбираем: неотправленные файлы просто останутся необработанными
+			return // остаток очереди не разбираем
 		default:
 		}
 
