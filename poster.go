@@ -60,6 +60,7 @@ func main() {
 	lgr.LogAttrs(ctx, slog.LevelInfo, "Запуск приложения",
 		slog.Group("config",
 			slog.String("url", cfg.URL),
+			slog.Int("dirs", len(cfg.Dirs)),
 			slog.String("res", cfg.Res),
 			slog.Bool("valid", cfg.Valid),
 			slog.Bool("indent", cfg.Indent),
@@ -104,7 +105,7 @@ func main() {
 		time.Duration(cfg.Timeout)*time.Second,
 	)
 	if err != nil {
-		lgr.LogAttrs(ctx, slog.LevelError, "Ошибка создания HTTP-клиента", slog.String("error", err.Error()))
+		lgr.LogAttrs(ctx, slog.LevelError, "Ошибка создания HTTP-клиента", slog.Any("error", err.Error()))
 		os.Exit(exitError)
 	}
 
@@ -113,10 +114,12 @@ func main() {
 	results, err := m.Post(ctx, cfg.Dirs, client)
 	totalDuration := time.Since(m.Birthdate)
 
-	lgr.LogAttrs(ctx, slog.LevelError, "Ошиюка записи ответов",
-		slog.String("directiry", cfg.Res),
-		slog.String("error", err.Error()),
-	)
+	if err != nil {
+		lgr.LogAttrs(ctx, slog.LevelError, "Ошиюка записи ответов",
+			slog.String("directiry", cfg.Res),
+			slog.Any("error", err.Error()),
+		)
+	}
 
 	// Считаем статистику
 	successCount, errorCount := 0, 0
