@@ -21,19 +21,19 @@ var (
 	ErrResEqReq = errors.New("res must not equal req")
 )
 
-type format uint8
+type Format uint8
 
 const (
-	formatNone         = 0         // ответы не сохраняются.
-	formatJSON  format = 1 << iota // /<name>.json
-	formatPB                       // /<name>.pb
-	formatJSONL                    // /responses.jsonl
+	FormatNone         = 0         // ответы не сохраняются.
+	FormatJSON  Format = 1 << iota // /<name>.json
+	FormatPB                       // /<name>.pb
+	FormatJSONL                    // /responses.jsonl
 )
 
 type Config struct {
 	Dirs   []string `doc:"Список с путями до файлов"`
 	Res    string   `doc:"Директория с ответами"`
-	Format format
+	Format Format
 	flags
 }
 
@@ -79,21 +79,24 @@ func getDirs(req string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("req=%s: %w", req, err)
 	}
-	if !info.IsDir() && !strings.EqualFold(filepath.Ext(req), ".json") {
+	if info.IsDir() {
+		return filepath.Glob(filepath.Join(req, "*json"))
+	}
+	if !strings.EqualFold(filepath.Ext(req), ".json") {
 		return []string{req}, nil
 	}
-	return filepath.Glob(filepath.Join(req, "*json"))
+	return []string{req}, nil
 }
 
-func getFormat(f flags) (form format) {
+func getFormat(f flags) (form Format) {
 	if f.JSON {
-		form |= formatJSON
+		form |= FormatJSON
 	}
 	if f.PB {
-		form |= formatPB
+		form |= FormatPB
 	}
 	if f.JSONL {
-		form |= formatJSONL
+		form |= FormatJSONL
 	}
 	return form
 }
