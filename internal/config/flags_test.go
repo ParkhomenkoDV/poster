@@ -125,3 +125,28 @@ func TestParse_ErrorWrapped(t *testing.T) {
 		t.Errorf("err = %q, want prefix %q", err.Error(), "parse flags:")
 	}
 }
+
+func TestNormalize(t *testing.T) {
+	tests := []struct {
+		name string
+		in   flags
+		want flags
+	}{
+		{name: "empty req stays empty", in: flags{req: ""}, want: flags{req: ""}},
+		{name: "trailing slash stripped", in: flags{req: "requests/"}, want: flags{req: "requests"}},
+		{name: "dot slash to dot", in: flags{req: "./"}, want: flags{req: "."}},
+		{name: "dot preserved", in: flags{req: "."}, want: flags{req: "."}},
+		{name: "nested clean", in: flags{req: "a/b/../c/"}, want: flags{req: "a/c"}},
+		{name: "log lowercased", in: flags{Log: "INFO"}, want: flags{Log: "info"}},
+		{name: "log already lowercase", in: flags{Log: "warn"}, want: flags{Log: "warn"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.in
+			normalize(&got)
+			if got != tt.want {
+				t.Errorf("normalize() = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}

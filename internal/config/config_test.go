@@ -283,4 +283,17 @@ func TestNew(t *testing.T) {
 			t.Errorf("len(cfg.Dirs) = %d, want 2 (%v)", len(cfg.Dirs), cfg.Dirs)
 		}
 	})
+
+	t.Run("req with trailing slash", func(t *testing.T) {
+		os.Args = []string{"cmd", "-req", "requests/", "-json"}
+		cfg, err := New("answers")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		// Без Clean: parentDir = "requests", resDir = "requests/answers" — ошибка.
+		// С Clean:  req = "requests", parentDir = ".", resDir = "answers" — верно.
+		if cfg.Res != "answers" {
+			t.Errorf("cfg.Res = %q, want %q", cfg.Res, "answers")
+		}
+	})
 }

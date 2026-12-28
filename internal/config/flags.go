@@ -58,7 +58,9 @@ func parse(args []string) (flags, error) {
 
 // normalize - нормализирует входящие данные.
 func normalize(f *flags) {
-	f.req = filepath.Clean(f.req) // "requests" = "requests/"
+	if f.req != "" { // "" -> "."
+		f.req = filepath.Clean(f.req) // "requests" = "requests/"
+	}
 	f.Log = strings.ToLower(f.Log)
 }
 
