@@ -3,6 +3,7 @@ package manager
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -13,153 +14,138 @@ import (
 	"github.com/ParkhomenkoDV/Go/pkg/progress"
 )
 
-// Post запускает конвейерную обработку
-func (m *Manager) Post(
-	ctx context.Context,
-	fileDirs []string,
-	client *http.Client,
-) []result {
-	tasks := make(chan string, len(fileDirs))      // канал задач
-	resultChan := make(chan result, len(fileDirs)) // Канал результатов
+var (
+	errInvalidRequest  = errors.New("запрос не является допустимым JSON")
+	errInvalidResponse = errors.New("тело ответа не является допустимым JSON")
+)
 
-	// Заполняем очередь задач
-	for _, dir := range fileDirs {
-		tasks <- dir
+// queueDepth — множитель глубины очередей задач и результатов на одного воркера.
+const queueDepth = 2
+
+// Post раздаёт файлы воркерам и возвращает результат по каждому обработанному файлу.
+//
+// Порядок результатов не определён.
+// Файлы, до которых не дошла очередь из-за отмены ctx, результата не получают.
+func (m *Manager) Post(ctx context.Context, fileDirs []string, client *http.Client) ([]result, error) {
+	workers := min(m.Workers, uint64(len(fileDirs)))
+	queue := workers * queueDepth
+
+	mainFile := jsonlSink{dir: m.Res}
+
+	tasks := make(chan string, queue)
+	results := make(chan result, queue)
+
+	bar := progress.New(time.Second, "📁 POST:", 50, uint64(len(fileDirs)), true, true, false)
+	stopBar := bar.Start(context.Background())
+	defer stopBar()
+
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			m.work(ctx, client, bar, tasks, results, &mainFile)
+		})
 	}
-	close(tasks) // Закрываем смену
 
-	bar := progress.New(time.Second, "✉️ POST:", 50, uint64(len(fileDirs)), true, true, false)
-	cancelBar := bar.Start(context.Background())
-
-	var wg sync.WaitGroup // Счётчик рабочих
-	// Запускаем рабочих
-	for range m.Workers {
-		wg.Add(1)
-		go work(ctx, m, bar, m.URL, client, tasks, resultChan, &wg)
-	}
-
-	// Ждём окончания смены
+	// Задачи раздаёт отдельная горутина: каналы ограничены, и главный поток не должен
+	// блокироваться на заполнении очереди, пока собирает результаты.
 	go func() {
-		wg.Wait()
-		close(resultChan)
+		defer close(tasks)
+		for _, fileDir := range fileDirs {
+			select {
+			case tasks <- fileDir:
+			case <-ctx.Done():
+				return
+			}
+		}
 	}()
 
-	// Собираем результаты
-	results := make([]result, 0, len(fileDirs))
-	for result := range resultChan {
-		results = append(results, result)
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+
+	collected := make([]result, 0, len(fileDirs))
+	for res := range results {
+		collected = append(collected, res)
 	}
 
-	cancelBar()
-
-	return results
+	return collected, mainFile.close()
 }
 
-// work - конвейерный обработчик
-func work(
+// work берёт задачи из очереди, пока контекст не отменён, и обрабатывает каждую сама:
+// чтение, отправка, сохранение, проверка ответа.
+//
+// Буферы воркера живут здесь же и переходят от файла к файлу.
+//
+// Этапы идут конвейером: первый же сбой выставляет res.Err, а остальные этапы
+// отсекаются проверкой res.Err == nil. Так подсчёт прогресс-бара выполняется ровно один
+// раз на файл и воркер не выходит из цикла на бракованном файле.
+func (m *Manager) work(
 	ctx context.Context,
-	m *Manager,
-	bar *progress.Bar,
-	url string,
 	client *http.Client,
+	bar *progress.Bar,
 	taskChan <-chan string,
 	resultChan chan<- result,
-	wg *sync.WaitGroup,
+	mainFile *jsonlSink,
 ) {
-	defer wg.Done()
-
-	// Локальный буфер для чтения и записи файлов
-	readBuf := make([]byte, 0, 32*consts.KB) // начальный размер
-	encodeBuf := make([]byte, 0, 32*consts.KB)
+	buf := &buffers{read: make([]byte, 0, 32*consts.KB)}
 
 	for fileDir := range taskChan {
 		select {
 		case <-ctx.Done():
-			resultChan <- result{
-				FileName: filepath.Base(fileDir),
-				Err:      ctx.Err(),
-			}
-			bar.AddError(1)
-			bar.Add(1)
-			continue
+			return // остаток очереди не разбираем: неотправленные файлы просто останутся необработанными
 		default:
 		}
 
-		fileName := filepath.Base(fileDir)
-		startTime := time.Now()
+		var (
+			start      = time.Now()
+			res        = result{FileName: filepath.Base(fileDir)}
+			body       []byte
+			statusCode int
+		)
 
-		// Читаем файл
-		jsonData, fileSize, err := ReadFile(fileDir, &readBuf)
+		jsonData, fileSize, err := readFile(fileDir, &buf.read)
 		if err != nil {
-			resultChan <- result{
-				FileName: fileName,
-				Duration: time.Since(startTime),
-				Err:      err,
-			}
-			bar.AddError(1)
-			bar.Add(1)
-			continue
-		}
-
-		// Валидируем JSON
-		if !json.Valid(jsonData) {
-			resultChan <- result{
-				FileName:    fileName,
-				FileSize:    fileSize,
-				RequestSize: len(jsonData),
-				Duration:    time.Since(startTime),
-				Err:         fmt.Errorf("invalid JSON"),
-				StatusCode:  0,
-			}
-			bar.AddError(1)
-			bar.Add(1)
-			continue
-		}
-
-		// Отправляем HTTP запрос
-		response, statusCode, err := SendRequest(ctx, url, client, jsonData)
-		if err != nil {
-			resultChan <- result{
-				FileName:     fileName,
-				FileSize:     fileSize,
-				RequestSize:  len(jsonData),
-				ResponseSize: 0,
-				Duration:     time.Since(startTime),
-				StatusCode:   statusCode,
-				Err:          fmt.Errorf("отправка: %w", err),
-			}
-			bar.AddError(1)
-			bar.Add(1)
-			continue
-		}
-
-		// Сохраняем ответ
-		saveErr := m.Write(fileName, statusCode, response, &encodeBuf)
-		totalDuration := time.Since(startTime)
-		if saveErr != nil {
-			resultChan <- result{
-				FileName:     fileName,
-				FileSize:     fileSize,
-				RequestSize:  len(jsonData),
-				ResponseSize: len(response),
-				Duration:     totalDuration,
-				StatusCode:   statusCode,
-				Err:          fmt.Errorf("saving response: %w", saveErr),
-			}
-			bar.AddError(1)
+			res.Err = fmt.Errorf("чтение запроса: %w", err)
 		} else {
-			resultChan <- result{
-				FileName:     fileName,
-				FileSize:     fileSize,
-				RequestSize:  len(jsonData),
-				ResponseSize: len(response),
-				Duration:     totalDuration,
-				StatusCode:   statusCode,
-				Err:          nil,
+			res.FileSize = fileSize
+			res.RequestSize = len(jsonData)
+		}
+
+		// Запрос проверяется всегда: послать не-JSON означает испортить обработку на стороне сервера.
+		if res.Err == nil && !json.Valid(jsonData) {
+			res.Err = errInvalidRequest
+		}
+
+		if res.Err == nil {
+			body, statusCode, err = sendRequest(ctx, m.URL, client, jsonData, &buf.body)
+			res.StatusCode = statusCode
+
+			if err != nil {
+				res.Err = fmt.Errorf("отправка запроса: %w", err)
+			} else {
+				res.ResponseSize = len(body)
 			}
 		}
 
-		// Обновляем статистику
+		if res.Err == nil {
+			saveErr := save(m.Format, m.Indent, mainFile, res.FileName, statusCode, body, buf)
+			if saveErr != nil {
+				res.Err = fmt.Errorf("сохранение ответа: %w", saveErr)
+			}
+		}
+
+		// Ответ проверяется после сохранения: бракованное тело оставляем на диске для разбора.
+		if res.Err == nil && m.Valid && !json.Valid(body) {
+			res.Err = errInvalidResponse
+		}
+
+		res.Duration = time.Since(start)
+		if res.Err != nil {
+			bar.AddError(1)
+		}
 		bar.Add(1)
+
+		resultChan <- res
 	}
 }
