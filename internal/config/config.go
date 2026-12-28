@@ -80,7 +80,7 @@ func getDirs(req string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("req=%s: %w", req, err)
 	}
-	if info.IsDir() {
+	if !info.IsDir() {
 		if !strings.EqualFold(filepath.Ext(req), ".json") {
 			return nil, fmt.Errorf("%w: req=%s", ErrReqType, req)
 		}
