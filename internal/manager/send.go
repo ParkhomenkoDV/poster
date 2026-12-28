@@ -3,9 +3,15 @@ package manager
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 )
+
+const maxRespSize = 64 << 20 // 64 MB
+
+var errRespTooLarge = errors.New("response too large")
 
 // sendRequest отправляет HTTP запро по адресу url и возвращает тело ответа и HTTP-статус.
 func sendRequest(
@@ -30,8 +36,13 @@ func sendRequest(
 	defer resp.Body.Close()
 
 	buf.Reset()
-	if _, err := buf.ReadFrom(resp.Body); err != nil {
+	lr := io.LimitReader(resp.Body, maxRespSize+1)
+	n, err := buf.ReadFrom(lr)
+	if err != nil {
 		return nil, resp.StatusCode, fmt.Errorf("чтение тела ответа: %w", err)
+	}
+	if n > maxRespSize {
+		return nil, resp.StatusCode, errRespTooLarge
 	}
 
 	body := buf.Bytes()
