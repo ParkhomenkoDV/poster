@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"poster/internal/config"
 	"poster/internal/consts"
 	"sync"
 	"time"
@@ -42,6 +43,9 @@ func (m *Manager) Post(ctx context.Context, fileDirs []string, client *http.Clie
 	queue := workers * queueDepth
 
 	mainFile := jsonlSink{dir: m.Res}
+	if m.Format&config.FormatJSONL != 0 {
+		mainFile.start(workers)
+	}
 
 	tasks := make(chan string, queue)
 	results := make(chan result, queue)
@@ -100,6 +104,7 @@ func (m *Manager) work(
 	mainFile *jsonlSink,
 ) {
 	buf := &buffers{read: make([]byte, 0, 32*consts.KB)}
+	defer mainFile.flush(buf)
 
 	for fileDir := range taskChan {
 		select {

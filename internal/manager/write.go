@@ -1,28 +1,28 @@
 package manager
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
 	"poster/internal/config"
 	"poster/internal/consts"
 	"poster/internal/proto"
-	"strconv"
-	"strings"
-	"sync"
-	"unicode/utf8"
 )
 
 const (
 	// jsonlName — имя общего файла ответов в режиме config.FormatJSONL.
 	jsonlName = "responses.jsonl"
 
-	// jsonlBufSize — размер буфера общего файла ответов.
-	jsonlBufSize = 64 * consts.KB
+	// jsonlChunkSize — порог передачи блока единственному писателю: строки общего файла
+	// копятся в блоке этого размера и уходят одним обращением к диску.
+	jsonlChunkSize = 64 * consts.KB
 
 	// pbExt — расширение файла ответа в режиме config.FormatPB.
 	pbExt = ".pb"
@@ -32,35 +32,49 @@ const (
 	initialReadCap = 32 * consts.KB
 )
 
-// jsonlSink — общий файл ответов: одна строка JSON на ответ, пишется всеми воркерами.
+// jsonlSink — общий файл ответов: одна строка JSON на ответ, пишут все воркеры.
+//
+// Пишет единственная горутина, запущенная start: воркеры собирают строки в блоки
+// и отдают владение блоком писателю через канал. Мьютекса нет — разделённых буферов тоже
+// нет, а списки записи не удерживают воркеров.
+//
+// Порядок строк в файле — порядок готовности блоков, он же порядок готовности файлов.
 type jsonlSink struct {
 	dir string // каталог ответов: в него же пишутся .json и .pb — см. save
 
-	mu   sync.Mutex // файл и буфер общие для всех воркеров
-	file *os.File
-	buf  *bufio.Writer
+	chunks chan *bytes.Buffer // блоки, отданные писателю
+	free   chan *bytes.Buffer // освободившиеся блоки
+	done   chan struct{}      // писатель закрывает его после закрытия файла
+	err    error              // первая ошибка писателя; значима после закрытия done
+	closed bool               // ставит только close(); после start каналы не меняются
 }
 
 // buffers — рабочий набор одного воркера: переиспользуется между файлами прогона.
 //
 // Все возвращаемые из пакетов срезы указывают на память этих буферов и действительны
 // до следующего обращения того же воркера.
+//
+// Исключение — chunk: после передачи писателю (см. append, flush) блок воркеру больше
+// не принадлежит, следующий берётся из пула стока.
 type buffers struct {
-	read   []byte       // тело запроса с диска
-	body   bytes.Buffer // тело ответа от сервера
-	indent bytes.Buffer // тело, отформатированное по -indent
-	encode []byte       // pb-конверт
-	line   bytes.Buffer // строка общего .jsonl
+	read   []byte        // тело запроса с диска
+	body   bytes.Buffer  // тело ответа от сервера
+	indent bytes.Buffer  // тело, отформатированное по -indent
+	encode []byte        // pb-конверт
+	chunk  *bytes.Buffer // незакрытый блок общего .jsonl
 }
 
-// save пишет тело ответа fileName во все включённые режимы modes.
+// save пишет тело ответа fileName во все включённые режимы.
 //
 // Каталог ответов один для всех режимов и берётся из стока jsonl — вызывать его отдельно
 // незачем.
 //
-// Ошибкой считается только сбой записи: modes == config.FormatNone — штатный режим, в нём
-// прогон завершается без файлов на диске. Сбои всех включённых стоков сообщаются
-// вместе — успешно записанный ответ не теряется из-за упавшего соседа.
+// Ошибкой считается сбой записи файлового стока: modes == config.FormatNone — штатный
+// режим, в нём прогон завершается без файлов на диске. Сбои всех включённых файловых
+// стоков сообщаются вместе — успешно записанный ответ не теряется из-за упавшего соседа.
+//
+// Общий .jsonl ошибкой не оборачивает: он пишется отдельной горутиной, и её сбой
+// возвращается вызывающему Post как ошибка всего прогона, а не одного файла.
 func save(
 	modes config.Format,
 	indent bool,
@@ -94,9 +108,7 @@ func save(
 	}
 
 	if modes&config.FormatJSONL != 0 {
-		if err := jsonl.append(buf, fileName, statusCode, body); err != nil {
-			errs = append(errs, err)
-		}
+		jsonl.append(buf, fileName, statusCode, body)
 	}
 
 	return errors.Join(errs...)
@@ -129,77 +141,153 @@ func indentBody(body []byte, buf *buffers) []byte {
 	return buf.indent.Bytes()
 }
 
-// append дописывает один ответ строкой, при первом вызове создавая файл с перезаписью.
+// start запускает единственного писателя общего файла; вызывать один раз до воркеров
+// только когда режим config.FormatJSONL включён.
+//
+// Глубина очереди блоков — queueDepth на воркера: воркер, не дождавшийся писателя,
+// просто продолжает дописывать свой блок.
+func (s *jsonlSink) start(workers uint64) {
+	s.chunks = make(chan *bytes.Buffer, workers*queueDepth)
+	s.free = make(chan *bytes.Buffer, 2*workers+1)
+	s.done = make(chan struct{})
+
+	go s.write()
+}
+
+// write принимает блоки и пишет их в файл, создавая его при первом непустом блоке —
+// прогон без ответов оставляет каталог чистым.
+//
+// После первого сбоя блоки только принимаются и возвращаются в пул: воркеры не должны
+// зависать на канале из-за севшего диска. Сбой сообщается вызывающему через close.
+func (s *jsonlSink) write() {
+	defer close(s.done)
+
+	var file *os.File
+
+	for chunk := range s.chunks {
+		if file == nil && s.err == nil && chunk.Len() > 0 {
+			opened, err := os.OpenFile(
+				filepath.Join(s.dir, jsonlName),
+				os.O_CREATE|os.O_TRUNC|os.O_WRONLY,
+				0o644,
+			)
+			if err != nil {
+				s.err = fmt.Errorf("открытие %s: %w", jsonlName, err)
+			}
+			file = opened
+		}
+
+		if file != nil {
+			if _, writeErr := file.Write(chunk.Bytes()); writeErr != nil {
+				if s.err == nil {
+					s.err = fmt.Errorf("запись %s: %w", jsonlName, writeErr)
+				}
+				if closeErr := file.Close(); closeErr != nil && s.err == nil {
+					s.err = fmt.Errorf("закрытие %s: %w", jsonlName, closeErr)
+				}
+
+				file = nil
+			}
+		}
+
+		// Блок возвращается только после того, как его байты переданы в файл.
+		s.recycle(chunk)
+	}
+
+	if file == nil {
+		return
+	}
+
+	if closeErr := file.Close(); closeErr != nil && s.err == nil {
+		s.err = fmt.Errorf("закрытие %s: %w", jsonlName, closeErr)
+	}
+}
+
+// append дописывает один ответ строкой в текущий блок воркера, отдавая полный блок
+// писателю. Файл при этом создаёт писатель, а не воркер.
 //
 // -indent здесь не применяется: форматированное тело перестало бы быть одной строкой,
 // поэтому оно уплотняется json.Compact.
-func (s *jsonlSink) append(buf *buffers, fileName string, statusCode int, body []byte) error {
-	appendJSONLine(&buf.line, fileName, statusCode, body)
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.file == nil {
-		if err := s.open(); err != nil {
-			return err
-		}
+//
+// Ошибки нет: сбой записи принадлежит писателю и возвращается им же из close.
+func (s *jsonlSink) append(buf *buffers, fileName string, statusCode int, body []byte) {
+	if buf.chunk == nil {
+		buf.chunk = s.take(jsonlChunkSize)
 	}
 
-	if _, err := s.buf.Write(buf.line.Bytes()); err != nil {
-		return fmt.Errorf("запись %s: %w", jsonlName, err)
-	}
+	appendJSONLine(buf.chunk, fileName, statusCode, body)
 
-	return nil
+	if buf.chunk.Len() >= jsonlChunkSize {
+		s.flush(buf)
+	}
 }
 
-// close выгружает буфер и закрывает файл. Возвращает nil, если файл не открывался.
-func (s *jsonlSink) close() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// flush отдаёт писателю недописанный блок воркера. Вызывается при выходе воркера — до
+// того как закрыт канал блоков; повторный вызов безопасен.
+func (s *jsonlSink) flush(buf *buffers) {
+	if s.chunks == nil || buf.chunk == nil || buf.chunk.Len() == 0 {
+		return
+	}
 
-	if s.file == nil {
+	s.chunks <- buf.chunk
+	buf.chunk = nil
+}
+
+// take берёт блок ёмкостью не меньше want: сначала из пула, иначе — новый.
+func (s *jsonlSink) take(want int) *bytes.Buffer {
+	want = max(want, jsonlChunkSize)
+
+	select {
+	case chunk := <-s.free:
+		if cap(chunk.Bytes()) >= want {
+			return chunk
+		}
+	default:
+	}
+
+	return bytes.NewBuffer(make([]byte, 0, want))
+}
+
+// recycle возвращает блок в пул. Переполненный пул — не повод тормозить писателя:
+// лишний блок просто не переживает прогон.
+func (s *jsonlSink) recycle(chunk *bytes.Buffer) {
+	chunk.Reset()
+
+	select {
+	case s.free <- chunk:
+	default:
+	}
+}
+
+// close закрывает очередь блоков, ждёт писателя и возвращает первую ошибку записи.
+// Возвращает nil, если файл не создавался. Повторный вызов безопасен.
+func (s *jsonlSink) close() error {
+	if s.chunks == nil || s.closed {
 		return nil
 	}
 
-	err := s.buf.Flush()
-	if closeErr := s.file.Close(); err == nil {
-		err = closeErr
-	}
-	s.file = nil
-	s.buf = nil
+	s.closed = true
 
-	if err != nil {
-		return fmt.Errorf("закрытие %s: %w", jsonlName, err)
-	}
+	close(s.chunks)
 
-	return nil
+	<-s.done
+
+	return s.err
 }
 
-// open создаёт общий файл ответов; вызывается под мьютексом.
-func (s *jsonlSink) open() error {
-	file, err := os.OpenFile(filepath.Join(s.dir, jsonlName), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
-	if err != nil {
-		return fmt.Errorf("открытие %s: %w", jsonlName, err)
-	}
-
-	s.file = file
-	s.buf = bufio.NewWriterSize(file, jsonlBufSize)
-
-	return nil
-}
-
-// appendJSONLine пишет ответ одной строкой вида {"name":...,"status":...,"body":...} —
-// тот же набор полей, что и pb-конверта.
+// appendJSONLine дописывает в dst одну строку вида {"name":...,"status":...,"body":...} —
+// тот же набор полей, что и у pb-конверта. dst — накопитель: предыдущее содержимое
+// сохраняется, обнуляет его владелец блока (см. recycle).
 func appendJSONLine(dst *bytes.Buffer, fileName string, statusCode int, body []byte) {
-	dst.Reset()
 	dst.WriteString(`{"name":`)
 	writeJSONString(dst, fileName)
 	dst.WriteString(`,"status":`)
 	dst.WriteString(strconv.FormatInt(int64(statusCode), 10))
 	dst.WriteString(`,"body":`)
 
-	// Тело уплотняется вместо копирования: если это не JSON, json.Compact откатывает
-	// dst и возвращает ошибку — тогда тело пишется JSON-строкой.
+	// Тело уплотняется прямо в dst: если это не JSON, json.Compact откатывает dst к
+	// длине перед вызовом и возвращает ошибку — тогда тело пишется JSON-строкой, и
+	// начатая строка не теряет уже записанные поля.
 	if err := json.Compact(dst, body); err != nil {
 		writeJSONString(dst, string(body))
 	}
