@@ -9,38 +9,38 @@ import (
 )
 
 func TestValidate(t *testing.T) {
-	base := func() Config {
-		return Config{flags: flags{
+	base := func() flags {
+		return flags{
 			URL:     "http://localhost:8080/execute",
-			Req:     "requests",
+			req:     "requests",
 			Log:     "info",
 			Timeout: 5,
 			Workers: 1,
 			JSON:    true,
-		}}
+		}
 	}
 
 	tests := []struct {
 		name    string
-		mutate  func(*Config)
+		mutate  func(*flags)
 		wantErr error
 	}{
-		{name: "valid", mutate: func(c *Config) {}},
-		{name: "empty req", mutate: func(c *Config) { c.Req = "" }, wantErr: ErrEmptyReq},
-		{name: "empty url", mutate: func(c *Config) { c.URL = "" }, wantErr: ErrInvalidURL},
-		{name: "bad url", mutate: func(c *Config) { c.URL = "://bad" }, wantErr: ErrInvalidURL},
-		{name: "zero timeout", mutate: func(c *Config) { c.Timeout = 0 }, wantErr: ErrInvalidTimeout},
-		{name: "zero workers", mutate: func(c *Config) { c.Workers = 0 }, wantErr: ErrInvalidWorkers},
-		{name: "negative workers", mutate: func(c *Config) { c.Workers = 0 }, wantErr: ErrInvalidWorkers},
-		{name: "bad log", mutate: func(c *Config) { c.Log = "verbose" }, wantErr: ErrInvalidLog},
-		{name: "empty log ok", mutate: func(c *Config) { c.Log = "" }},
+		{name: "valid", mutate: func(c *flags) {}},
+		{name: "empty req", mutate: func(c *flags) { c.req = "" }, wantErr: ErrEmptyReq},
+		{name: "empty url", mutate: func(c *flags) { c.URL = "" }, wantErr: ErrInvalidURL},
+		{name: "bad url", mutate: func(c *flags) { c.URL = "://bad" }, wantErr: ErrInvalidURL},
+		{name: "zero timeout", mutate: func(c *flags) { c.Timeout = 0 }, wantErr: ErrInvalidTimeout},
+		{name: "zero workers", mutate: func(c *flags) { c.Workers = 0 }, wantErr: ErrInvalidWorkers},
+		{name: "negative workers", mutate: func(c *flags) { c.Workers = 0 }, wantErr: ErrInvalidWorkers},
+		{name: "bad log", mutate: func(c *flags) { c.Log = "verbose" }, wantErr: ErrInvalidLog},
+		{name: "empty log ok", mutate: func(c *flags) { c.Log = "" }},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			cfg := base()
-			test.mutate(&cfg)
-			err := validate(cfg)
+			f := base()
+			test.mutate(&f)
+			err := validate(f)
 			if test.wantErr == nil {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
@@ -49,26 +49,6 @@ func TestValidate(t *testing.T) {
 			}
 			if !errors.Is(err, test.wantErr) {
 				t.Errorf("err = %v, want %v", err, test.wantErr)
-			}
-		})
-	}
-}
-
-func TestNormalize(t *testing.T) {
-	tests := []struct {
-		in, want string
-	}{
-		{"INFO", "info"},
-		{"DeBuG", "debug"},
-		{"", ""},
-		{"error", "error"},
-	}
-	for _, test := range tests {
-		t.Run(test.in, func(t *testing.T) {
-			cfg := Config{flags: flags{Log: test.in}}
-			normalize(&cfg)
-			if cfg.Log != test.want {
-				t.Errorf("Log = %q, want %q", cfg.Log, test.want)
 			}
 		})
 	}

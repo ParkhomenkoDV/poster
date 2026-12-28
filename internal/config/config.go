@@ -3,7 +3,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,83 +17,83 @@ var (
 		"error": {},
 	}
 
-	ErrEmptyRes       = errors.New("result directory must not be empty")
-	ErrEmptyReq       = errors.New("req must not be empty")
-	ErrInvalidURL     = errors.New("invalid url")
-	ErrInvalidTimeout = errors.New("timeout must be > 0")
-	ErrInvalidWorkers = errors.New("workers must be >= 1")
-	ErrInvalidLog     = errors.New("invalid log level")
-	ErrResEqReq       = errors.New("res must not equal req")
+	ErrEmptyRes = errors.New("result directory must not be empty")
+	ErrResEqReq = errors.New("res must not equal req")
+)
+
+type format uint8
+
+const (
+	formatNone         = 0         // ответы не сохраняются.
+	formatJSON  format = 1 << iota // /<name>.json
+	formatPB                       // /<name>.pb
+	formatJSONL                    // /responses.jsonl
 )
 
 type Config struct {
-	Res string `doc:"Директория с ответами"`
+	Dirs   []string `doc:"Список с путями до файлов"`
+	Res    string   `doc:"Директория с ответами"`
+	Format format
 	flags
 }
 
 // Конструктор конфигурации.
-func New(res string) (cfg Config, err error) {
-	if res == "" {
-		return cfg, ErrEmptyRes
+func New(res string) (Config, error) {
+	if res == "" { // Директория с ответами обязана существовать
+		return Config{}, ErrEmptyRes
 	}
 
-	cfg.flags, err = parse(os.Args[1:])
+	flags, err := parse(os.Args[1:])
 	if err != nil {
-		return cfg, err
+		return Config{}, err
+	}
+	normalize(&flags)
+	if err := validate(flags); err != nil {
+		return Config{}, err
 	}
 
-	normalize(&cfg)
-
-	if err := validate(cfg); err != nil {
-		return cfg, err
+	parentDir := filepath.Dir(flags.req)
+	resDir := filepath.Join(parentDir, res)
+	if filepath.Clean(resDir) == filepath.Clean(flags.req) { // совпадение директорий запросов и ответов запрещено
+		return Config{}, fmt.Errorf("%w: res=%s, req=%s", ErrResEqReq, resDir, flags.req)
 	}
 
-	info, err := os.Stat(cfg.Req)
-	switch {
-	case err != nil:
-		return cfg, fmt.Errorf("req=%s: %w", cfg.Req, err)
-	case !info.IsDir() && !strings.EqualFold(filepath.Ext(cfg.Req), ".json"):
-		return cfg, fmt.Errorf("req=%s must be a directory or a .json file", cfg.Req)
+	dirs, err := getDirs(flags.req)
+	if err != nil {
+		return Config{}, err
 	}
 
-	parentDir := filepath.Dir(cfg.Req)
-	cfg.Res = filepath.Join(parentDir, res)
-	if filepath.Clean(cfg.Res) == filepath.Clean(cfg.Req) {
-		return cfg, fmt.Errorf("%w: res=%s, req=%s", ErrResEqReq, cfg.Res, cfg.Req)
-	}
-
-	return cfg, nil
+	return Config{
+		flags:  flags,
+		Dirs:   dirs,
+		Res:    resDir,
+		Format: getFormat(flags),
+	}, nil
 }
 
-// Нормализация значений.
-func normalize(cfg *Config) {
-	cfg.Log = strings.ToLower(cfg.Log)
+// getDirs возвращает:
+// - пути до запросов, если передана директория
+// - путь до запроса, если передан файл
+func getDirs(req string) ([]string, error) {
+	info, err := os.Stat(req)
+	if err != nil {
+		return nil, fmt.Errorf("req=%s: %w", req, err)
+	}
+	if !info.IsDir() && !strings.EqualFold(filepath.Ext(req), ".json") {
+		return []string{req}, nil
+	}
+	return filepath.Glob(filepath.Join(req, "*json"))
 }
 
-// validate проверяет значения флагов.
-func validate(cfg Config) error {
-	if cfg.Req == "" {
-		return ErrEmptyReq
+func getFormat(f flags) (form format) {
+	if f.JSON {
+		form |= formatJSON
 	}
-
-	if _, err := url.ParseRequestURI(cfg.URL); err != nil {
-		return fmt.Errorf("%w: %q: %v", ErrInvalidURL, cfg.URL, err)
+	if f.PB {
+		form |= formatPB
 	}
-
-	if cfg.Timeout == 0 {
-		return ErrInvalidTimeout
+	if f.JSONL {
+		form |= formatJSONL
 	}
-
-	if cfg.Workers < 1 {
-		return ErrInvalidWorkers
-	}
-
-	if _, ok := logLevels[cfg.Log]; !ok {
-		return fmt.Errorf(
-			"%w: %q (want one of: \"\", debug, info, warn, error)",
-			ErrInvalidLog, cfg.Log,
-		)
-	}
-
-	return nil
+	return form
 }

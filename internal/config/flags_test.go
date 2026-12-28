@@ -18,7 +18,7 @@ func TestParse(t *testing.T) {
 			args: nil,
 			want: flags{
 				URL:     "http://localhost:8080/execute",
-				Req:     "requests",
+				req:     "requests",
 				Log:     "",
 				Timeout: 5,
 				Workers: uint64(runtime.NumCPU()),
@@ -40,7 +40,7 @@ func TestParse(t *testing.T) {
 			},
 			want: flags{
 				URL:     "http://example.com/api",
-				Req:     "/tmp/reqs",
+				req:     "/tmp/reqs",
 				Log:     "debug",
 				Timeout: 42,
 				Workers: 8,
@@ -56,7 +56,7 @@ func TestParse(t *testing.T) {
 			args: []string{"-json"},
 			want: flags{
 				URL:     "http://localhost:8080/execute",
-				Req:     "requests",
+				req:     "requests",
 				Timeout: 5,
 				Workers: uint64(runtime.NumCPU()),
 				JSON:    true,
@@ -67,7 +67,7 @@ func TestParse(t *testing.T) {
 			args: []string{"-timeout", "0"},
 			want: flags{
 				URL:     "http://localhost:8080/execute",
-				Req:     "requests",
+				req:     "requests",
 				Timeout: 0,
 				Workers: uint64(runtime.NumCPU()),
 			},

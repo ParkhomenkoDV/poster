@@ -1,14 +1,17 @@
 package config
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"runtime"
+	"strings"
 )
 
 type flags struct {
 	URL     string `doc:"Адрес сервера"`
-	Req     string `doc:"Директория с запросами json или json файл запроса"`
+	req     string `doc:"Директория с запросами json или json файл запроса"`
 	Log     string `doc:"Уровень логирования ('', 'debug', 'info', 'warn', 'error')"`
 	Timeout uint64 `doc:"Max время для ответа"`
 	Workers uint64 `doc:"Количество параллельных работников"`
@@ -40,7 +43,7 @@ func parse(args []string) (flags, error) {
 
 	return flags{
 		URL:     *url,
-		Req:     *req,
+		req:     *req,
 		Valid:   *valid,
 		Indent:  *indent,
 		JSON:    *jsonFmt,
@@ -50,4 +53,45 @@ func parse(args []string) (flags, error) {
 		Workers: *workers,
 		Log:     *logLevel,
 	}, nil
+}
+
+// normalize - нормализирует входящие данные.
+func normalize(f *flags) {
+	f.Log = strings.ToLower(f.Log)
+}
+
+var (
+	ErrEmptyReq       = errors.New("req must not be empty")
+	ErrInvalidURL     = errors.New("invalid url")
+	ErrInvalidTimeout = errors.New("timeout must be > 0")
+	ErrInvalidWorkers = errors.New("workers must be >= 1")
+	ErrInvalidLog     = errors.New("invalid log level")
+)
+
+// validate проверяет значения флагов.
+func validate(f flags) error {
+	if f.req == "" {
+		return ErrEmptyReq
+	}
+
+	if _, err := url.ParseRequestURI(f.URL); err != nil {
+		return fmt.Errorf("%w: %q: %v", ErrInvalidURL, f.URL, err)
+	}
+
+	if f.Timeout == 0 {
+		return ErrInvalidTimeout
+	}
+
+	if f.Workers < 1 {
+		return ErrInvalidWorkers
+	}
+
+	if _, ok := logLevels[f.Log]; !ok {
+		return fmt.Errorf(
+			"%w: %q (want one of: \"\", debug, info, warn, error)",
+			ErrInvalidLog, f.Log,
+		)
+	}
+
+	return nil
 }
