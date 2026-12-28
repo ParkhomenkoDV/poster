@@ -1,8 +1,8 @@
 package config
 
 import (
-	"errors"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -116,16 +116,12 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// Отдельная проверка, что ошибка парсинга оборачивается с префиксом "parse flags:".
 func TestParse_ErrorWrapped(t *testing.T) {
 	_, err := parse([]string{"-nope"})
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !errors.Is(err, err) { // sanity: err не nil
-		t.Fatal("unreachable")
-	}
-	if got := err.Error(); len(got) < len("parse flags:") || got[:len("parse flags:")] != "parse flags:" {
-		t.Errorf("err = %q, want prefix %q", got, "parse flags:")
+	if !strings.HasPrefix(err.Error(), "parse flags:") {
+		t.Errorf("err = %q, want prefix %q", err.Error(), "parse flags:")
 	}
 }
