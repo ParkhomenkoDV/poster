@@ -4,12 +4,17 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 )
 
-// SendRequest отправляет HTTP запрос и возвращает ответ
-func SendRequest(ctx context.Context, url string, client *http.Client, jsonData []byte) ([]byte, int, error) {
+// sendRequest отправляет HTTP запро по адресу url и возвращает тело ответа и HTTP-статус.
+func sendRequest(
+	ctx context.Context,
+	url string,
+	client *http.Client,
+	jsonData []byte,
+	buf *bytes.Buffer,
+) ([]byte, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonData))
 	if err != nil {
 		return nil, 0, err
@@ -17,7 +22,6 @@ func SendRequest(ctx context.Context, url string, client *http.Client, jsonData 
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	req.Close = false // Не закрываем соединение после запроса
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -25,10 +29,12 @@ func SendRequest(ctx context.Context, url string, client *http.Client, jsonData 
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, resp.StatusCode, err
+	buf.Reset()
+	if _, err := buf.ReadFrom(resp.Body); err != nil {
+		return nil, resp.StatusCode, fmt.Errorf("чтение тела ответа: %w", err)
 	}
+
+	body := buf.Bytes()
 
 	// Проверяем статус
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
