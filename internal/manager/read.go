@@ -6,8 +6,8 @@ import (
 	"os"
 )
 
-// ReadFile читает файл, переиспользуя буфер
-func ReadFile(dir string, buf *[]byte) ([]byte, int64, error) {
+// readFile читает файл, переиспользуя буфер
+func readFile(dir string, buf *[]byte) ([]byte, uint64, error) {
 	file, err := os.Open(dir)
 	if err != nil {
 		return nil, 0, fmt.Errorf("opening file: %w", err)
@@ -19,11 +19,11 @@ func ReadFile(dir string, buf *[]byte) ([]byte, int64, error) {
 		return nil, 0, fmt.Errorf("getting file info: %w", err)
 	}
 
-	fileSize := stat.Size()
+	fileSize := uint64(stat.Size())
 
 	// Расширяем буфер если нужно
-	if int64(cap(*buf)) < fileSize {
-		*buf = make([]byte, fileSize)
+	if uint64(cap(*buf)) < fileSize {
+		*buf = make([]byte, grow(uint64(cap(*buf)), fileSize, 2))
 	}
 
 	// Читаем в пред-выделенный буфер
@@ -34,4 +34,16 @@ func ReadFile(dir string, buf *[]byte) ([]byte, int64, error) {
 	}
 
 	return data[:n], fileSize, nil
+}
+
+// grow возвращает емкость не меньше need, наращивая имеющуюся в increase.
+func grow(capacity, need, increase uint64) uint64 {
+	switch {
+	case need <= capacity:
+		return capacity
+	case 0 < capacity && 0 < capacity*increase && need <= capacity*increase:
+		return capacity * increase
+	default:
+		return need
+	}
 }
