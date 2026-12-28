@@ -6,7 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"poster/internal/client"
@@ -15,28 +16,31 @@ import (
 
 	"poster/internal/logger"
 	"poster/internal/manager"
-
-	"github.com/ParkhomenkoDV/Go/pkg/patterns/shutdown"
 )
 
 const res = "responses"    // Директория с результатами
 const logFile = "log.json" // Файл, в который пишется JSON-лог.
 
+const (
+	exitOK    = 0
+	exitError = 1
+)
+
 func main() {
 	cfg, err := config.New(res)
 	if err != nil {
 		fmt.Printf("Ошибка конфигурации %+v: %v", cfg, err)
-		os.Exit(1)
+		os.Exit(exitError)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	// Создание логгера
 	lgr, closeLog, err := logger.New(cfg.Log, logFile, false)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Ошибка инициализации логгера: %v\n", err)
-		os.Exit(1)
+		os.Exit(exitError)
 	}
 
 	// Добавляем поля по умолчанию
@@ -56,7 +60,6 @@ func main() {
 	lgr.LogAttrs(ctx, slog.LevelInfo, "Запуск приложения",
 		slog.Group("config",
 			slog.String("url", cfg.URL),
-			slog.String("req", cfg.Req),
 			slog.String("res", cfg.Res),
 			slog.Bool("valid", cfg.Valid),
 			slog.Bool("indent", cfg.Indent),
@@ -69,12 +72,6 @@ func main() {
 		),
 	)
 
-	shutdown.Graceful(ctx,
-		shutdown.WithStops(), // TODO
-		shutdown.WithTimeout(5*time.Second),
-		shutdown.WithLogger(lgr),
-	)
-
 	if err := os.MkdirAll(cfg.Res, 0755); err != nil {
 		lgr.LogAttrs(ctx, slog.LevelError, "Ошибка создания директории для ответов",
 			slog.String("directory", cfg.Res),
@@ -82,23 +79,12 @@ func main() {
 		)
 	}
 
-	// Получение списка файлов
-	fileDirs, err := filepath.Glob(filepath.Join(cfg.Req, "*.json"))
-	if err != nil {
-		lgr.LogAttrs(ctx, slog.LevelError, "Ошибка чтения директории с запросами",
-			slog.String("directory", cfg.Req),
-			slog.Any("error", err.Error()),
-		)
-		_ = closeLog()
-		os.Exit(1)
-	}
-
-	if len(fileDirs) == 0 {
+	if len(cfg.Dirs) == 0 {
 		lgr.LogAttrs(ctx, slog.LevelInfo, "В папке requests не найдено JSON файлов")
-		return
+		os.Exit(exitOK)
 	}
 	lgr.LogAttrs(ctx, slog.LevelInfo, "Найдены файлы для отправки",
-		slog.Int("count", len(fileDirs)),
+		slog.Int("count", len(cfg.Dirs)),
 		slog.Uint64("workers", cfg.Workers),
 	)
 
@@ -117,11 +103,20 @@ func main() {
 		},
 		time.Duration(cfg.Timeout)*time.Second,
 	)
+	if err != nil {
+		lgr.LogAttrs(ctx, slog.LevelError, "Ошибка создания HTTP-клиента", slog.String("error", err.Error()))
+		os.Exit(exitError)
+	}
 
 	// Запускаем обработку
 	m := manager.New(cfg)
-	results := m.Post(ctx, fileDirs, client)
+	results, err := m.Post(ctx, cfg.Dirs, client)
 	totalDuration := time.Since(m.Birthdate)
+
+	lgr.LogAttrs(ctx, slog.LevelError, "Ошиюка записи ответов",
+		slog.String("directiry", cfg.Res),
+		slog.String("error", err.Error()),
+	)
 
 	// Считаем статистику
 	successCount, errorCount := 0, 0
@@ -143,7 +138,14 @@ func main() {
 	}
 
 	fmt.Println()
-	fmt.Printf("📊 ИТОГО: Успешно %d | Ошибок %d | Всего %d\n", successCount, errorCount, len(fileDirs))
+	fmt.Printf("📊 ИТОГО: Успешно %d | Ошибок %d | Всего %d\n", successCount, errorCount, len(results))
 	fmt.Printf("⏱️ Общее время: %v\n", totalDuration.Round(time.Millisecond))
-	fmt.Printf("⚡ Скорость: %.2f файлов/сек\n", float64(len(fileDirs))/totalDuration.Seconds())
+	fmt.Printf("⚡ Скорость: %.2f файлов/сек\n", float64(len(results))/totalDuration.Seconds())
+	if ctx.Err() != nil {
+		fmt.Print("⏹️ Рассылка остановлена по сигналу\n")
+		os.Exit(exitError)
+	}
+	if err != nil {
+		os.Exit(exitError)
+	}
 }
