@@ -19,6 +19,7 @@ var (
 
 	ErrEmptyRes = errors.New("result directory must not be empty")
 	ErrResEqReq = errors.New("res must not equal req")
+	ErrReqType  = errors.New("req must be a directory or a .json file")
 )
 
 type Format uint8
@@ -80,12 +81,26 @@ func getDirs(req string) ([]string, error) {
 		return nil, fmt.Errorf("req=%s: %w", req, err)
 	}
 	if info.IsDir() {
-		return filepath.Glob(filepath.Join(req, "*json"))
-	}
-	if !strings.EqualFold(filepath.Ext(req), ".json") {
+		if !strings.EqualFold(filepath.Ext(req), ".json") {
+			return nil, fmt.Errorf("%w: req=%s", ErrReqType, req)
+		}
 		return []string{req}, nil
 	}
-	return []string{req}, nil
+
+	entries, err := os.ReadDir(req)
+	if err != nil {
+		return nil, fmt.Errorf("req=%s: %w", req, err)
+	}
+
+	dirs := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".json") {
+			continue
+		}
+		dirs = append(dirs, filepath.Join(req, entry.Name()))
+	}
+
+	return dirs, nil
 }
 
 func getFormat(f flags) (form Format) {
