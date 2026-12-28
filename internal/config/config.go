@@ -40,7 +40,7 @@ type Config struct {
 
 // Конструктор конфигурации.
 func New(res string) (Config, error) {
-	if res == "" { // Директория с ответами обязана существовать
+	if res == "" { // Название директори с ответами не может быть пустой
 		return Config{}, ErrEmptyRes
 	}
 
