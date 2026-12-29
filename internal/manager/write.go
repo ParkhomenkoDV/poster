@@ -28,14 +28,14 @@ const (
 	pbExt = ".pb"
 )
 
-// jsonlSink — общий файл ответов: одна строка JSON на ответ, пишут все воркеры.
+// writer — общий файл ответов: одна строка JSON на ответ, пишут все воркеры.
 //
 // Пишет единственная горутина, запущенная start: воркеры собирают строки в блоки
 // и отдают владение блоком писателю через канал. Мьютекса нет — разделённых буферов тоже
 // нет, а списки записи не удерживают воркеров.
 //
 // Порядок строк в файле — порядок готовности блоков, он же порядок готовности файлов.
-type jsonlSink struct {
+type writer struct {
 	dir string // каталог ответов: в него же пишутся .json и .pb — см. save
 
 	chunks chan *bytes.Buffer // блоки, отданные писателю
@@ -74,7 +74,7 @@ type buffers struct {
 func save(
 	modes config.Format,
 	indent bool,
-	jsonl *jsonlSink,
+	jsonl *writer,
 	fileName string,
 	statusCode int,
 	body []byte,
@@ -142,7 +142,7 @@ func indentBody(body []byte, buf *buffers) []byte {
 //
 // Глубина очереди блоков — queueDepth на воркера: воркер, не дождавшийся писателя,
 // просто продолжает дописывать свой блок.
-func (s *jsonlSink) start(workers uint64) {
+func (s *writer) start(workers uint64) {
 	s.chunks = make(chan *bytes.Buffer, workers*queueDepth)
 	s.free = make(chan *bytes.Buffer, 2*workers+1)
 	s.done = make(chan struct{})
@@ -155,7 +155,7 @@ func (s *jsonlSink) start(workers uint64) {
 //
 // После первого сбоя блоки только принимаются и возвращаются в пул: воркеры не должны
 // зависать на канале из-за севшего диска. Сбой сообщается вызывающему через close.
-func (s *jsonlSink) write() {
+func (s *writer) write() {
 	defer close(s.done)
 
 	var file *os.File
@@ -206,7 +206,7 @@ func (s *jsonlSink) write() {
 // поэтому оно уплотняется json.Compact.
 //
 // Ошибки нет: сбой записи принадлежит писателю и возвращается им же из close.
-func (s *jsonlSink) append(buf *buffers, fileName string, statusCode int, body []byte) {
+func (s *writer) append(buf *buffers, fileName string, statusCode int, body []byte) {
 	if buf.chunk == nil {
 		buf.chunk = s.take(jsonlChunkSize)
 	}
@@ -220,7 +220,7 @@ func (s *jsonlSink) append(buf *buffers, fileName string, statusCode int, body [
 
 // flush отдаёт писателю недописанный блок воркера. Вызывается при выходе воркера — до
 // того как закрыт канал блоков; повторный вызов безопасен.
-func (s *jsonlSink) flush(buf *buffers) {
+func (s *writer) flush(buf *buffers) {
 	if s.chunks == nil || buf.chunk == nil || buf.chunk.Len() == 0 {
 		return
 	}
@@ -230,7 +230,7 @@ func (s *jsonlSink) flush(buf *buffers) {
 }
 
 // take берёт блок ёмкостью не меньше want: сначала из пула, иначе — новый.
-func (s *jsonlSink) take(want int) *bytes.Buffer {
+func (s *writer) take(want int) *bytes.Buffer {
 	want = max(want, jsonlChunkSize)
 
 	select {
@@ -246,7 +246,7 @@ func (s *jsonlSink) take(want int) *bytes.Buffer {
 
 // recycle возвращает блок в пул. Переполненный пул — не повод тормозить писателя:
 // лишний блок просто не переживает прогон.
-func (s *jsonlSink) recycle(chunk *bytes.Buffer) {
+func (s *writer) recycle(chunk *bytes.Buffer) {
 	chunk.Reset()
 
 	select {
@@ -257,7 +257,7 @@ func (s *jsonlSink) recycle(chunk *bytes.Buffer) {
 
 // close закрывает очередь блоков, ждёт писателя и возвращает первую ошибку записи.
 // Возвращает nil, если файл не создавался. Повторный вызов безопасен.
-func (s *jsonlSink) close() error {
+func (s *writer) close() error {
 	if s.chunks == nil || s.closed {
 		return nil
 	}

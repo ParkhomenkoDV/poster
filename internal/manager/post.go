@@ -41,7 +41,7 @@ func (m *Manager) Post(ctx context.Context, fileDirs []string, client *http.Clie
 	workers := min(m.Workers, uint64(len(fileDirs)))
 	queue := workers * queueDepth
 
-	mainFile := jsonlSink{dir: m.Res}
+	mainFile := writer{dir: m.Res}
 	if m.Format&config.FormatJSONL != 0 {
 		mainFile.start(workers)
 	}
@@ -100,7 +100,7 @@ func (m *Manager) work(
 	bar *progress.Bar,
 	taskChan <-chan string,
 	resultChan chan<- result,
-	mainFile *jsonlSink,
+	mainFile *writer,
 ) {
 	buf := &buffers{read: make([]byte, 0, initReadCap)}
 	defer mainFile.flush(buf)
