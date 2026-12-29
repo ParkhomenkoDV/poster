@@ -6,8 +6,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"poster/internal/consts"
 	"strconv"
 	"unicode/utf8"
+)
+
+const (
+	// jsonlChunkSize — порог передачи блока единственному писателю: строки общего файла
+	// копятся в блоке этого размера и уходят одним обращением к диску.
+	jsonlChunkSize = 64 * consts.KB
 )
 
 // Writer — общий файл ответов: одна строка JSON на ответ, пишут все воркеры.

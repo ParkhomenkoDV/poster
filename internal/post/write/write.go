@@ -9,15 +9,8 @@ import (
 	"strings"
 
 	"poster/internal/config"
-	"poster/internal/consts"
 	"poster/internal/post/grow"
 	"poster/internal/proto"
-)
-
-const (
-	// jsonlChunkSize — порог передачи блока единственному писателю: строки общего файла
-	// копятся в блоке этого размера и уходят одним обращением к диску.
-	jsonlChunkSize = 64 * consts.KB
 )
 
 // Buffers — рабочий набор одного воркера: переиспользуется между файлами прогона.
