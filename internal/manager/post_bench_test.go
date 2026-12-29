@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,11 +10,48 @@ import (
 	"testing"
 	"time"
 
+	"poster/internal/client"
 	"poster/internal/config"
 	"poster/internal/consts"
+	"poster/internal/server"
+	"poster/internal/utils"
 
 	"github.com/ParkhomenkoDV/Go/pkg/progress"
 )
+
+// benchJSONFile создаёт файл запроса заданного размера: содержимое — валидный JSON, иначе
+// конвейер отбраковывает файл ещё до отправки запроса.
+func benchJSONFile(tb testing.TB, dir, name string, size int) string {
+	tb.Helper()
+
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, utils.MakeJSONWithSize(tb, size), 0644); err != nil {
+		tb.Fatalf("создание %s: %v", name, err)
+	}
+
+	return path
+}
+
+// benchSink создаёт сток общего файла в dir; для режима без FormatJSONL писатель не
+// запускается — как в Post. Закрытие регистрируется на завершение бенчмарка.
+func benchSink(tb testing.TB, dir string, format config.Format, workers uint64) (*Writer, *buffers) {
+	tb.Helper()
+
+	sink := &Writer{dir: dir}
+	if format&config.FormatJSONL != 0 {
+		sink.start(workers)
+	}
+	buf := &buffers{encode: make([]byte, 0, 8*consts.KB)}
+
+	tb.Cleanup(func() {
+		sink.flush(buf)
+		if err := sink.close(); err != nil {
+			tb.Errorf("закрытие %s: %v", jsonlName, err)
+		}
+	})
+
+	return sink, buf
+}
 
 // BenchmarkWork измеряет рабочий цикл воркера: чтение файла, запрос и сохранение ответа.
 // Прогресс-бар не запускается, поэтому в замер попадает только обработка файла, а фан-аут
@@ -21,7 +59,7 @@ import (
 func BenchmarkWork(b *testing.B) {
 	const requestSize = 4 * consts.KB
 
-	stub, _ := echoServer(b)
+	stub, _ := server.Echo(b)
 
 	reqDir := b.TempDir()
 	file := benchJSONFile(b, reqDir, "request.json", requestSize)
@@ -66,7 +104,16 @@ func benchWork(b *testing.B, m *Manager, format config.Format, workers int, file
 
 	var wg sync.WaitGroup
 
-	client := testClient(uint64(workers))
+	client, _ := client.New(
+		&http.Transport{
+			MaxIdleConns:        int(workers),
+			MaxIdleConnsPerHost: int(workers),
+			MaxConnsPerHost:     int(workers),
+			WriteBufferSize:     64 * consts.KB,
+			ReadBufferSize:      64 * consts.KB,
+		},
+		10*time.Second,
+	)
 	for range workers {
 		wg.Go(func() {
 			m.work(ctx, client, bar, tasks, results, sink)
@@ -122,7 +169,7 @@ func BenchmarkPost(b *testing.B) {
 
 	const requestSize = 4 * consts.KB
 
-	stub, _ := echoServer(b)
+	stub, _ := server.Echo(b)
 	for _, test := range cases {
 		b.Run(test.name, func(b *testing.B) {
 			reqDir := filepath.Join(b.TempDir(), "requests")
@@ -143,7 +190,16 @@ func BenchmarkPost(b *testing.B) {
 
 			cfg := makeConfig(configParams{url: stub.URL, res: respDir, format: test.format, workers: uint64(test.workers)})
 			m := New(cfg)
-			client := testClient(cfg.Workers)
+			client, _ := client.New(
+				&http.Transport{
+					MaxIdleConns:        int(cfg.Workers),
+					MaxIdleConnsPerHost: int(cfg.Workers),
+					MaxConnsPerHost:     int(cfg.Workers),
+					WriteBufferSize:     64 * consts.KB,
+					ReadBufferSize:      64 * consts.KB,
+				},
+				10*time.Second,
+			)
 			ctx := b.Context()
 
 			b.ReportAllocs()

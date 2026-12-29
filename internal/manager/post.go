@@ -12,6 +12,7 @@ import (
 
 	"poster/internal/config"
 	"poster/internal/manager/read"
+	"poster/internal/manager/send"
 
 	"github.com/ParkhomenkoDV/Go/pkg/progress"
 )
@@ -43,7 +44,7 @@ func (m *Manager) Post(ctx context.Context, fileDirs []string, client *http.Clie
 	workers := min(m.Workers, uint64(len(fileDirs)))
 	queue := workers * queueDepth
 
-	mainFile := writer{dir: m.Res}
+	mainFile := Writer{dir: m.Res}
 	if m.Format&config.FormatJSONL != 0 {
 		mainFile.start(workers)
 	}
@@ -100,7 +101,7 @@ func (m *Manager) work(
 	bar *progress.Bar,
 	taskChan <-chan string,
 	resultChan chan<- result,
-	mainFile *writer,
+	mainFile *Writer,
 ) {
 	buf := &buffers{read: make([]byte, 0, read.InitCapacity)}
 	defer mainFile.flush(buf)
@@ -133,7 +134,7 @@ func (m *Manager) work(
 		}
 
 		if res.Err == nil {
-			body, statusCode, err = sendRequest(ctx, m.URL, client, jsonData, &buf.body)
+			body, statusCode, err = send.Request(ctx, m.URL, client, jsonData, &buf.body)
 			res.StatusCode = statusCode
 
 			if err != nil {

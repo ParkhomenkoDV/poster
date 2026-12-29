@@ -1,4 +1,4 @@
-package manager
+package send
 
 import (
 	"bytes"
@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"poster/internal/server"
 	"testing"
 	"time"
 )
@@ -25,7 +26,7 @@ func TestSendRequest(t *testing.T) {
 		}))
 		defer server.Close()
 
-		body, status, err := sendRequest(ctx, server.URL, &http.Client{Timeout: 5 * time.Second},
+		body, status, err := Request(ctx, server.URL, &http.Client{Timeout: 5 * time.Second},
 			[]byte(`{"id":1}`), new(bytes.Buffer))
 		if err != nil {
 			t.Fatalf("sendRequest: %v", err)
@@ -45,9 +46,9 @@ func TestSendRequest(t *testing.T) {
 	})
 
 	t.Run("пустое тело 204 возвращается пустым", func(t *testing.T) {
-		server, _ := statusServer(t, http.StatusNoContent, "")
+		server, _ := server.Status(t, http.StatusNoContent, "")
 
-		body, status, err := sendRequest(ctx, server.URL, &http.Client{Timeout: 5 * time.Second},
+		body, status, err := Request(ctx, server.URL, &http.Client{Timeout: 5 * time.Second},
 			[]byte(`{}`), new(bytes.Buffer))
 		if err != nil {
 			t.Fatalf("sendRequest: %v", err)
@@ -63,12 +64,12 @@ func TestSendRequest(t *testing.T) {
 	t.Run("буфер переиспользуется без хвоста предыдущего ответа", func(t *testing.T) {
 		payloads := [][]byte{bytes.Repeat([]byte("a"), 8*1024), []byte(`{"small":true}`)}
 
-		server, _ := echoServer(t)
+		server, _ := server.Echo(t)
 		client := &http.Client{Timeout: 5 * time.Second}
 		buf := bytes.NewBuffer(make([]byte, 0, 64))
 
 		for i, payload := range payloads {
-			body, _, err := sendRequest(ctx, server.URL, client, payload, buf)
+			body, _, err := Request(ctx, server.URL, client, payload, buf)
 			if err != nil {
 				t.Fatalf("шаг %d: sendRequest: %v", i, err)
 			}
@@ -86,9 +87,9 @@ func TestSendRequestErrors(t *testing.T) {
 	buf := bytes.NewBuffer(make([]byte, 0, 64))
 
 	t.Run("не-2xx возвращает тело ответа вместе с ошибкой", func(t *testing.T) {
-		server, _ := statusServer(t, http.StatusServiceUnavailable, `{"error":"down"}`)
+		server, _ := server.Status(t, http.StatusServiceUnavailable, `{"error":"down"}`)
 
-		body, status, err := sendRequest(ctx, server.URL, client, []byte(`{}`), buf)
+		body, status, err := Request(ctx, server.URL, client, []byte(`{}`), buf)
 		if err == nil {
 			t.Fatal("ожидалась ошибка для статуса 503")
 		}
@@ -111,9 +112,9 @@ func TestSendRequestErrors(t *testing.T) {
 		}
 
 		for _, test := range tests {
-			server, _ := statusServer(t, test.status, `{"e":1}`)
+			server, _ := server.Status(t, test.status, `{"e":1}`)
 
-			body, status, err := sendRequest(ctx, server.URL, client, []byte(`{}`), buf)
+			body, status, err := Request(ctx, server.URL, client, []byte(`{}`), buf)
 			if err == nil {
 				t.Errorf("%s: ожидалась ошибка", test.name)
 			}
@@ -147,7 +148,7 @@ func TestSendRequestErrors(t *testing.T) {
 		}))
 		defer server.Close()
 
-		body, status, err := sendRequest(ctx, server.URL, client, []byte(`{}`), buf)
+		body, status, err := Request(ctx, server.URL, client, []byte(`{}`), buf)
 		if err == nil {
 			t.Fatal("ожидалась ошибка при обрезанном теле ответа")
 		}
@@ -164,7 +165,7 @@ func TestSendRequestErrors(t *testing.T) {
 		url := server.URL
 		server.Close()
 
-		body, status, err := sendRequest(ctx, url, client, []byte(`{}`), buf)
+		body, status, err := Request(ctx, url, client, []byte(`{}`), buf)
 		if err == nil {
 			t.Fatal("ожидалась ошибка соединения")
 		}
@@ -177,7 +178,7 @@ func TestSendRequestErrors(t *testing.T) {
 	})
 
 	t.Run("некорректный URL", func(t *testing.T) {
-		body, status, err := sendRequest(ctx, "://localhost/execute", client, []byte(`{}`), buf)
+		body, status, err := Request(ctx, "://localhost/execute", client, []byte(`{}`), buf)
 		if err == nil {
 			t.Fatal("ожидалась ошибка разбора URL")
 		}
@@ -190,12 +191,12 @@ func TestSendRequestErrors(t *testing.T) {
 	})
 
 	t.Run("отменённый контекст", func(t *testing.T) {
-		stub, _ := echoServer(t)
+		stub, _ := server.Echo(t)
 
 		cancelled, cancel := context.WithCancel(ctx)
 		cancel()
 
-		_, status, err := sendRequest(cancelled, stub.URL, client, []byte(`{}`), buf)
+		_, status, err := Request(cancelled, stub.URL, client, []byte(`{}`), buf)
 		if !errors.Is(err, context.Canceled) {
 			t.Errorf("ошибка = %v, ожидалось context.Canceled", err)
 		}
@@ -208,14 +209,14 @@ func TestSendRequestErrors(t *testing.T) {
 		// Хендлер держит соединение до close(release): ориентация на r.Context().Done() не
 		// гарантирует, что сервер вообще заметит закрытие клиента, а httptest.Server.Close
 		// ждёт возврата хендлера и на этом зависает.
-		blocked, _, release := blockedServer(t)
+		blocked, _, release := server.Block(t)
 		defer close(release)
 
 		requestCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		go cancel()
 
-		_, _, err := sendRequest(requestCtx, blocked.URL, client, []byte(`{}`), buf)
+		_, _, err := Request(requestCtx, blocked.URL, client, []byte(`{}`), buf)
 		if !errors.Is(err, context.Canceled) {
 			t.Errorf("ошибка = %v, ожидалось context.Canceled", err)
 		}

@@ -15,8 +15,144 @@ import (
 	"testing"
 	"time"
 
+	"poster/internal/client"
 	"poster/internal/config"
+	"poster/internal/consts"
+	"poster/internal/proto"
+	"poster/internal/server"
 )
+
+// makeRequests создаёт файлы запросов в dir и возвращает пути, отсортированные по имени.
+func makeRequests(tb testing.TB, dir string, contents map[string]string) []string {
+	tb.Helper()
+
+	names := make([]string, 0, len(contents))
+	for name := range contents {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+
+	paths := make([]string, 0, len(names))
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(contents[name]), 0o644); err != nil {
+			tb.Fatalf("создание запроса %s: %v", name, err)
+		}
+		paths = append(paths, path)
+	}
+
+	return paths
+}
+
+// dirContents возвращает содержимое директории в виде {имя: байты}.
+func dirContents(tb testing.TB, dir string) map[string][]byte {
+	tb.Helper()
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		tb.Fatalf("чтение %s: %v", dir, err)
+	}
+
+	out := make(map[string][]byte, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			tb.Fatalf("в %s появился каталог %s", dir, entry.Name())
+		}
+
+		raw, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			tb.Fatalf("чтение %s: %v", entry.Name(), err)
+		}
+		out[entry.Name()] = raw
+	}
+
+	return out
+}
+
+// keysOf – отсортированные имена файлов из dirContents.
+func keysOf(contents map[string][]byte) []string {
+	names := make([]string, 0, len(contents))
+	for name := range contents {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+
+	return names
+}
+
+// configParams – параметры конфигурации прогона; нулевые поля берутся из makeConfig.
+type configParams struct {
+	url     string
+	res     string
+	format  config.Format
+	indent  bool
+	valid   bool
+	timeout uint64
+	workers uint64
+}
+
+// makeConfig собирает config.Config. Поля флагами заданы через встроенный приватный тип,
+// поэтому литерал невозможен – только последовательное присваивание.
+func makeConfig(p configParams) config.Config {
+	var cfg config.Config
+
+	cfg.URL = p.url
+	cfg.Res = p.res
+	cfg.Format = p.format
+	cfg.Indent = p.indent
+	cfg.Valid = p.valid
+	cfg.Timeout = max(p.timeout, 10)
+	cfg.Workers = max(p.workers, 1)
+
+	return cfg
+}
+
+// indentJSON – эталонное форматирование: тот же разделитель, что у indentBody.
+func indentJSON(tb testing.TB, body []byte) []byte {
+	tb.Helper()
+
+	var out bytes.Buffer
+	if err := json.Indent(&out, body, "", " "); err != nil {
+		tb.Fatalf("эталонное форматирование: %v", err)
+	}
+
+	return out.Bytes()
+}
+
+// decodeEnvelope читает и разбирает protobuf-конверт с диска.
+func decodeEnvelope(tb testing.TB, path string) proto.Response {
+	tb.Helper()
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		tb.Fatalf("чтение %s: %v", path, err)
+	}
+
+	var got proto.Response
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		tb.Fatalf("разбор конверта %s: %v", path, err)
+	}
+
+	return got
+}
+
+// indexResults приводит результаты к виду {имя файла: результат}, требуя уникальности имён.
+func indexResults(tb testing.TB, results []result) map[string]result {
+	tb.Helper()
+
+	index := make(map[string]result, len(results))
+	for _, res := range results {
+		if res.FileName == "" {
+			tb.Error("результат без имени файла")
+		}
+		if _, dup := index[res.FileName]; dup {
+			tb.Fatalf("файл %s дал больше одного результата", res.FileName)
+		}
+		index[res.FileName] = res
+	}
+
+	return index
+}
 
 // TestPostResponsesOnDisk проверяет, что конвейер кладёт на диск ровно ожидаемые файлы
 // в выбранных режимах и с ожидаемым содержимым.
@@ -49,11 +185,21 @@ func TestPostResponsesOnDisk(t *testing.T) {
 			reqDir, respDir := t.TempDir(), t.TempDir()
 			paths := makeRequests(t, reqDir, requests)
 
-			stub, served := echoServer(t)
+			stub, served := server.Echo(t)
 			cfg := makeConfig(configParams{url: stub.URL, res: respDir, format: test.format, indent: test.indent, workers: 2})
 
 			m := New(cfg)
-			results, err := m.Post(context.Background(), paths, testClient(cfg.Workers))
+			client, _ := client.New(
+				&http.Transport{
+					MaxIdleConns:        int(cfg.Workers),
+					MaxIdleConnsPerHost: int(cfg.Workers),
+					MaxConnsPerHost:     int(cfg.Workers),
+					WriteBufferSize:     64 * consts.KB,
+					ReadBufferSize:      64 * consts.KB,
+				},
+				10*time.Second,
+			)
+			results, err := m.Post(context.Background(), paths, client)
 			if err != nil {
 				t.Fatalf("Post: %v", err)
 			}
@@ -174,11 +320,21 @@ func TestPostResultFields(t *testing.T) {
 	reqDir, respDir := t.TempDir(), t.TempDir()
 	paths := makeRequests(t, reqDir, map[string]string{"1.json": body})
 
-	stub, _ := echoServer(t)
+	stub, _ := server.Echo(t)
 	cfg := makeConfig(configParams{url: stub.URL, res: respDir, format: config.FormatJSON})
 
 	m := New(cfg)
-	results, err := m.Post(context.Background(), paths, testClient(cfg.Workers))
+	client, _ := client.New(
+		&http.Transport{
+			MaxIdleConns:        int(cfg.Workers),
+			MaxIdleConnsPerHost: int(cfg.Workers),
+			MaxConnsPerHost:     int(cfg.Workers),
+			WriteBufferSize:     64 * consts.KB,
+			ReadBufferSize:      64 * consts.KB,
+		},
+		10*time.Second,
+	)
+	results, err := m.Post(context.Background(), paths, client)
 	if err != nil {
 		t.Fatalf("Post: %v", err)
 	}
@@ -227,13 +383,23 @@ func TestPostValid(t *testing.T) {
 			reqDir, respDir := t.TempDir(), t.TempDir()
 			paths := makeRequests(t, reqDir, map[string]string{"1.json": `{"id":1}`})
 
-			server, _ := statusServer(t, http.StatusOK, brokenBody)
+			server, _ := server.Status(t, http.StatusOK, brokenBody)
 			cfg := makeConfig(configParams{
 				url: server.URL, res: respDir, format: config.FormatJSON, valid: test.valid,
 			})
 
 			m := New(cfg)
-			results, err := m.Post(context.Background(), paths, testClient(cfg.Workers))
+			client, _ := client.New(
+				&http.Transport{
+					MaxIdleConns:        int(cfg.Workers),
+					MaxIdleConnsPerHost: int(cfg.Workers),
+					MaxConnsPerHost:     int(cfg.Workers),
+					WriteBufferSize:     64 * consts.KB,
+					ReadBufferSize:      64 * consts.KB,
+				},
+				10*time.Second,
+			)
+			results, err := m.Post(context.Background(), paths, client)
 			if err != nil {
 				t.Fatalf("Post: %v", err)
 			}
@@ -268,11 +434,21 @@ func TestPostInvalidRequestNotSent(t *testing.T) {
 
 	paths := makeRequests(t, reqDir, map[string]string{"1.json": broken, "2.json": `{"id":2}`})
 
-	stub, served := echoServer(t)
+	stub, served := server.Echo(t)
 	cfg := makeConfig(configParams{url: stub.URL, res: respDir, format: config.FormatJSON})
 
 	m := New(cfg)
-	results, err := m.Post(context.Background(), paths, testClient(cfg.Workers))
+	client, _ := client.New(
+		&http.Transport{
+			MaxIdleConns:        int(cfg.Workers),
+			MaxIdleConnsPerHost: int(cfg.Workers),
+			MaxConnsPerHost:     int(cfg.Workers),
+			WriteBufferSize:     64 * consts.KB,
+			ReadBufferSize:      64 * consts.KB,
+		},
+		10*time.Second,
+	)
+	results, err := m.Post(context.Background(), paths, client)
 	if err != nil {
 		t.Fatalf("Post: %v", err)
 	}
@@ -307,13 +483,23 @@ func TestPostErrorResponseNotSaved(t *testing.T) {
 	reqDir, respDir := t.TempDir(), t.TempDir()
 	paths := makeRequests(t, reqDir, map[string]string{"1.json": `{"id":1}`})
 
-	server, _ := statusServer(t, http.StatusInternalServerError, `{"error":"down"}`)
+	server, _ := server.Status(t, http.StatusInternalServerError, `{"error":"down"}`)
 	cfg := makeConfig(configParams{
 		url: server.URL, res: respDir, format: config.FormatJSON | config.FormatPB | config.FormatJSONL,
 	})
 
 	m := New(cfg)
-	results, err := m.Post(context.Background(), paths, testClient(cfg.Workers))
+	client, _ := client.New(
+		&http.Transport{
+			MaxIdleConns:        int(cfg.Workers),
+			MaxIdleConnsPerHost: int(cfg.Workers),
+			MaxConnsPerHost:     int(cfg.Workers),
+			WriteBufferSize:     64 * consts.KB,
+			ReadBufferSize:      64 * consts.KB,
+		},
+		10*time.Second,
+	)
+	results, err := m.Post(context.Background(), paths, client)
 	if err != nil {
 		t.Fatalf("Post: %v", err)
 	}
@@ -357,11 +543,21 @@ func TestPostJSONLChunks(t *testing.T) {
 	reqDir, respDir := t.TempDir(), t.TempDir()
 	paths := makeRequests(t, reqDir, requests)
 
-	stub, _ := echoServer(t)
+	stub, _ := server.Echo(t)
 	cfg := makeConfig(configParams{url: stub.URL, res: respDir, format: config.FormatJSONL, workers: workers})
 
 	m := New(cfg)
-	results, err := m.Post(context.Background(), paths, testClient(cfg.Workers))
+	client, _ := client.New(
+		&http.Transport{
+			MaxIdleConns:        int(cfg.Workers),
+			MaxIdleConnsPerHost: int(cfg.Workers),
+			MaxConnsPerHost:     int(cfg.Workers),
+			WriteBufferSize:     64 * consts.KB,
+			ReadBufferSize:      64 * consts.KB,
+		},
+		10*time.Second,
+	)
+	results, err := m.Post(context.Background(), paths, client)
 	if err != nil {
 		t.Fatalf("Post: %v", err)
 	}
@@ -424,7 +620,7 @@ func TestPostCancellation(t *testing.T) {
 	reqDir, respDir := t.TempDir(), t.TempDir()
 	paths := makeRequests(t, reqDir, contents)
 
-	blocked, inflight, release := blockedServer(t)
+	blocked, inflight, release := server.Block(t)
 	defer close(release)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -440,7 +636,17 @@ func TestPostCancellation(t *testing.T) {
 	done := make(chan outcome, 1)
 	go func() {
 		m := New(cfg)
-		results, postErr := m.Post(ctx, paths, testClient(cfg.Workers))
+		client, _ := client.New(
+			&http.Transport{
+				MaxIdleConns:        int(cfg.Workers),
+				MaxIdleConnsPerHost: int(cfg.Workers),
+				MaxConnsPerHost:     int(cfg.Workers),
+				WriteBufferSize:     64 * consts.KB,
+				ReadBufferSize:      64 * consts.KB,
+			},
+			10*time.Second,
+		)
+		results, postErr := m.Post(ctx, paths, client)
 		done <- outcome{results: results, err: postErr}
 	}()
 
@@ -489,7 +695,17 @@ func TestPostNoRequests(t *testing.T) {
 	})
 
 	m := New(cfg)
-	results, err := m.Post(context.Background(), nil, testClient(cfg.Workers))
+	client, _ := client.New(
+		&http.Transport{
+			MaxIdleConns:        int(cfg.Workers),
+			MaxIdleConnsPerHost: int(cfg.Workers),
+			MaxConnsPerHost:     int(cfg.Workers),
+			WriteBufferSize:     64 * consts.KB,
+			ReadBufferSize:      64 * consts.KB,
+		},
+		10*time.Second,
+	)
+	results, err := m.Post(context.Background(), nil, client)
 	if err != nil {
 		t.Fatalf("Post: %v", err)
 	}
@@ -512,13 +728,23 @@ func TestPostSinkFailures(t *testing.T) {
 	paths := makeRequests(t, reqDir, map[string]string{"1.json": `{"id":1}`})
 
 	t.Run("файловый сток помечает ошибку файла", func(t *testing.T) {
-		stub, _ := echoServer(t)
+		stub, _ := server.Echo(t)
 		cfg := makeConfig(configParams{
 			url: stub.URL, res: filepath.Join(root, "missing-json"), format: config.FormatJSON,
 		})
 
 		m := New(cfg)
-		results, err := m.Post(context.Background(), paths, testClient(cfg.Workers))
+		client, _ := client.New(
+			&http.Transport{
+				MaxIdleConns:        int(cfg.Workers),
+				MaxIdleConnsPerHost: int(cfg.Workers),
+				MaxConnsPerHost:     int(cfg.Workers),
+				WriteBufferSize:     64 * consts.KB,
+				ReadBufferSize:      64 * consts.KB,
+			},
+			10*time.Second,
+		)
+		results, err := m.Post(context.Background(), paths, client)
 		if err != nil {
 			t.Errorf("Post: %v, ошибка файлового стока не должна становиться ошибкой прогона", err)
 		}
@@ -534,13 +760,23 @@ func TestPostSinkFailures(t *testing.T) {
 	})
 
 	t.Run("сбой общего файла — ошибка прогона", func(t *testing.T) {
-		stub, _ := echoServer(t)
+		stub, _ := server.Echo(t)
 		cfg := makeConfig(configParams{
 			url: stub.URL, res: filepath.Join(root, "missing-jsonl"), format: config.FormatJSONL,
 		})
 
 		m := New(cfg)
-		results, err := m.Post(context.Background(), paths, testClient(cfg.Workers))
+		client, _ := client.New(
+			&http.Transport{
+				MaxIdleConns:        int(cfg.Workers),
+				MaxIdleConnsPerHost: int(cfg.Workers),
+				MaxConnsPerHost:     int(cfg.Workers),
+				WriteBufferSize:     64 * consts.KB,
+				ReadBufferSize:      64 * consts.KB,
+			},
+			10*time.Second,
+		)
+		results, err := m.Post(context.Background(), paths, client)
 		if err == nil {
 			t.Fatal("ожидалась ошибка прогона из-за сбоя общего файла")
 		}

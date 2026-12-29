@@ -1,9 +1,14 @@
-package manager
+package send
 
 import (
 	"bytes"
+	"net/http"
+	"poster/internal/client"
 	"poster/internal/consts"
+	"poster/internal/server"
+	"poster/internal/utils"
 	"testing"
+	"time"
 )
 
 // BenchmarkSendRequest измеряет round-trip одного запроса через sendRequest; сервер отвечает
@@ -21,21 +26,30 @@ func BenchmarkSendRequest(b *testing.B) {
 
 	payloads := make(map[string][]byte, len(sizes))
 	for _, s := range sizes {
-		payloads[s.name] = benchPayload(b, s.size)
+		payloads[s.name] = utils.MakeJSONWithSize(b, s.size)
 	}
 
-	stub, _ := echoServer(b)
+	stub, _ := server.Echo(b)
 	ctx := b.Context()
 
 	for _, s := range sizes {
 		payload := payloads[s.name]
 
 		b.Run(s.name, func(b *testing.B) {
-			client := testClient(1)
+			client, _ := client.New(
+				&http.Transport{
+					MaxIdleConns:        1,
+					MaxIdleConnsPerHost: 1,
+					MaxConnsPerHost:     1,
+					WriteBufferSize:     64 * consts.KB,
+					ReadBufferSize:      64 * consts.KB,
+				},
+				10*time.Second,
+			)
 			buf := &bytes.Buffer{}
 
 			// Один запрос прогревает соединение, иначе первый замер включает handshake TCP.
-			if _, _, err := sendRequest(ctx, stub.URL, client, payload, buf); err != nil {
+			if _, _, err := Request(ctx, stub.URL, client, payload, buf); err != nil {
 				b.Fatalf("прогрев соединения: %v", err)
 			}
 
@@ -44,7 +58,7 @@ func BenchmarkSendRequest(b *testing.B) {
 			b.ResetTimer()
 
 			for b.Loop() {
-				if _, _, err := sendRequest(ctx, stub.URL, client, payload, buf); err != nil {
+				if _, _, err := Request(ctx, stub.URL, client, payload, buf); err != nil {
 					b.Fatalf("sendRequest: %v", err)
 				}
 			}

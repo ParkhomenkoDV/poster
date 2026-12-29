@@ -1,4 +1,4 @@
-package manager
+package send
 
 import (
 	"bytes"
@@ -15,8 +15,8 @@ const maxRespSize = 64 * consts.MB
 
 var errRespTooLarge = errors.New("response too large")
 
-// sendRequest отправляет HTTP запро по адресу url и возвращает тело ответа и HTTP-статус.
-func sendRequest(
+// Request отправляет HTTP запро по адресу url и возвращает тело ответа и HTTP-статус.
+func Request(
 	ctx context.Context,
 	url string,
 	client *http.Client,
