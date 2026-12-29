@@ -23,9 +23,6 @@ const (
 	// jsonlChunkSize — порог передачи блока единственному писателю: строки общего файла
 	// копятся в блоке этого размера и уходят одним обращением к диску.
 	jsonlChunkSize = 64 * consts.KB
-
-	// pbExt — расширение файла ответа в режиме config.FormatPB.
-	pbExt = ".pb"
 )
 
 // writer — общий файл ответов: одна строка JSON на ответ, пишут все воркеры.
@@ -122,7 +119,7 @@ func savePB(dir, fileName string, statusCode int, body []byte, buf *buffers) err
 	}
 	buf.encode = proto.MarshalAppend(buf.encode[:0], &envelope)
 
-	name := strings.TrimSuffix(fileName, ".json") + pbExt
+	name := strings.TrimSuffix(fileName, ".json") + ".pb"
 	return os.WriteFile(filepath.Join(dir, name), buf.encode, 0o644)
 }
 
