@@ -1,4 +1,4 @@
-package manager
+package post
 
 import (
 	"context"
@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"poster/internal/config"
-	"poster/internal/manager/read"
-	"poster/internal/manager/send"
-	"poster/internal/manager/write"
+	"poster/internal/post/read"
+	"poster/internal/post/send"
+	"poster/internal/post/write"
 
 	"github.com/ParkhomenkoDV/Go/pkg/progress"
 )
@@ -37,30 +37,30 @@ type result struct {
 	StatusCode   int           `doc:"HTTP статус код"`
 }
 
-// Post раздаёт файлы воркерам и возвращает результат по каждому обработанному файлу.
+// Pipeline раздаёт файлы воркерам и возвращает результат по каждому обработанному файлу.
 //
 // Порядок результатов не определён.
 // Файлы, до которых не дошла очередь из-за отмены ctx, результата не получают.
-func (m *Manager) Post(ctx context.Context, fileDirs []string, client *http.Client) ([]result, error) {
-	workers := min(m.Workers, uint64(len(fileDirs)))
+func Pipeline(ctx context.Context, cfg config.Config, client *http.Client) ([]result, error) {
+	workers := min(cfg.Workers, uint64(len(cfg.Dirs)))
 	queue := workers * queueDepth
 
-	mainFile := write.Writer{Dir: m.Res}
-	if m.Format&config.FormatJSONL != 0 {
+	mainFile := write.Writer{Dir: cfg.Res}
+	if cfg.Format&config.FormatJSONL != 0 {
 		mainFile.Start(workers, queueDepth)
 	}
 
 	tasks := make(chan string, queue)
 	results := make(chan result, queue)
 
-	bar := progress.New(time.Second, "📁 POST:", 50, uint64(len(fileDirs)), true, true, false)
+	bar := progress.New(time.Second, "📁 POST:", 50, uint64(len(cfg.Dirs)), true, true, false)
 	stopBar := bar.Start(context.Background())
 	defer stopBar()
 
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Go(func() {
-			m.work(ctx, client, bar, tasks, results, &mainFile)
+			work(ctx, cfg, client, bar, tasks, results, &mainFile)
 		})
 	}
 
@@ -68,7 +68,7 @@ func (m *Manager) Post(ctx context.Context, fileDirs []string, client *http.Clie
 	// блокироваться на заполнении очереди, пока собирает результаты.
 	go func() {
 		defer close(tasks)
-		for _, fileDir := range fileDirs {
+		for _, fileDir := range cfg.Dirs {
 			select {
 			case tasks <- fileDir:
 			case <-ctx.Done():
@@ -82,7 +82,7 @@ func (m *Manager) Post(ctx context.Context, fileDirs []string, client *http.Clie
 		close(results)
 	}()
 
-	collected := make([]result, 0, len(fileDirs))
+	collected := make([]result, 0, len(cfg.Dirs))
 	for res := range results {
 		collected = append(collected, res)
 	}
@@ -96,8 +96,9 @@ func (m *Manager) Post(ctx context.Context, fileDirs []string, client *http.Clie
 // Буферы воркера живут здесь же и переходят от файла к файлу.
 // Этапы идут конвейером.
 // Первый же сбой выставляет res.Err, а остальные этапы отсекаются проверкой res.Err == nil.
-func (m *Manager) work(
+func work(
 	ctx context.Context,
+	cfg config.Config,
 	client *http.Client,
 	bar *progress.Bar,
 	taskChan <-chan string,
@@ -135,7 +136,7 @@ func (m *Manager) work(
 		}
 
 		if res.Err == nil {
-			body, statusCode, err = send.Request(ctx, m.URL, client, jsonData, &buf.Body)
+			body, statusCode, err = send.Request(ctx, cfg.URL, client, jsonData, &buf.Body)
 			res.StatusCode = statusCode
 
 			if err != nil {
@@ -146,14 +147,14 @@ func (m *Manager) work(
 		}
 
 		if res.Err == nil {
-			saveErr := write.Write(m.Format, m.Indent, mainFile, res.FileName, statusCode, body, buf)
+			saveErr := write.Write(cfg.Format, cfg.Indent, mainFile, res.FileName, statusCode, body, buf)
 			if saveErr != nil {
 				res.Err = fmt.Errorf("сохранение ответа: %w", saveErr)
 			}
 		}
 
 		// Ответ проверяется после сохранения: бракованное тело оставляем на диске для разбора.
-		if res.Err == nil && m.Valid && !json.Valid(body) {
+		if res.Err == nil && cfg.Valid && !json.Valid(body) {
 			res.Err = errInvalidResponse
 		}
 

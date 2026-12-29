@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"poster/internal/consts"
-	"poster/internal/manager/grow"
+	"poster/internal/post/grow"
 )
 
 // InitCapacity — стартовая ёмкость читательского буфера воркера.

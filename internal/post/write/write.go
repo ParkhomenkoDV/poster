@@ -10,7 +10,7 @@ import (
 
 	"poster/internal/config"
 	"poster/internal/consts"
-	"poster/internal/manager/grow"
+	"poster/internal/post/grow"
 	"poster/internal/proto"
 )
 

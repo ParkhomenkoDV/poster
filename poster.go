@@ -13,7 +13,7 @@ import (
 	"poster/internal/client"
 	"poster/internal/config"
 	"poster/internal/consts"
-	"poster/internal/manager"
+	"poster/internal/post"
 
 	"github.com/ParkhomenkoDV/Go/pkg/logger"
 )
@@ -110,9 +110,9 @@ func main() {
 	}
 
 	// Запускаем обработку
-	m := manager.New(cfg)
-	results, err := m.Post(ctx, cfg.Dirs, client)
-	totalDuration := time.Since(m.Birthdate)
+	start := time.Now()
+	results, err := post.Pipeline(ctx, cfg, client)
+	totalDuration := time.Since(start)
 
 	if err != nil {
 		lgr.LogAttrs(ctx, slog.LevelError, "Ошиюка записи ответов",
