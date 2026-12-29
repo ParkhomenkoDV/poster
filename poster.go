@@ -13,9 +13,9 @@ import (
 	"poster/internal/client"
 	"poster/internal/config"
 	"poster/internal/consts"
-
-	"poster/internal/logger"
 	"poster/internal/manager"
+
+	"github.com/ParkhomenkoDV/Go/pkg/logger"
 )
 
 const res = "responses"    // Директория с результатами
