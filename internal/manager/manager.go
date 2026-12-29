@@ -1,8 +1,9 @@
 package manager
 
 import (
-	"poster/internal/config"
 	"time"
+
+	"poster/internal/config"
 )
 
 type Manager struct {

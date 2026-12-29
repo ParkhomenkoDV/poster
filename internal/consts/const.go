@@ -1,3 +1,6 @@
 package consts
 
-const KB = 1024
+const (
+	KB = 1024
+	MB = 1024 * 1024
+)

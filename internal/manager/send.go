@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"poster/internal/consts"
 )
 
-const maxRespSize = 64 << 20 // 64 MB
+const maxRespSize = 64 * consts.MB
 
 var errRespTooLarge = errors.New("response too large")
 
