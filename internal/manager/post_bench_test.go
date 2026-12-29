@@ -13,6 +13,7 @@ import (
 	"poster/internal/client"
 	"poster/internal/config"
 	"poster/internal/consts"
+	"poster/internal/manager/write"
 	"poster/internal/server"
 	"poster/internal/utils"
 
@@ -34,19 +35,19 @@ func benchJSONFile(tb testing.TB, dir, name string, size int) string {
 
 // benchSink создаёт сток общего файла в dir; для режима без FormatJSONL писатель не
 // запускается — как в Post. Закрытие регистрируется на завершение бенчмарка.
-func benchSink(tb testing.TB, dir string, format config.Format, workers uint64) (*Writer, *buffers) {
+func benchSink(tb testing.TB, dir string, format config.Format, workers uint64) (*write.Writer, *write.Buffers) {
 	tb.Helper()
 
-	sink := &Writer{dir: dir}
+	sink := &write.Writer{Dir: dir}
 	if format&config.FormatJSONL != 0 {
-		sink.start(workers)
+		sink.Start(workers, queueDepth)
 	}
-	buf := &buffers{encode: make([]byte, 0, 8*consts.KB)}
+	buf := &write.Buffers{Encode: make([]byte, 0, 8*consts.KB)}
 
 	tb.Cleanup(func() {
-		sink.flush(buf)
-		if err := sink.close(); err != nil {
-			tb.Errorf("закрытие %s: %v", jsonlName, err)
+		sink.Flush(buf)
+		if err := sink.Close(); err != nil {
+			tb.Errorf("закрытие %s: %v", "responses.jsonl", err)
 		}
 	})
 

@@ -273,9 +273,9 @@ func TestPostResponsesOnDisk(t *testing.T) {
 				return
 			}
 
-			lines := jsonLines(t, filepath.Join(respDir, jsonlName))
+			lines := jsonLines(t, filepath.Join(respDir, "responses.jsonl"))
 			if len(lines) != len(requests) {
-				t.Fatalf("строк в %s %d, ожидалось %d", jsonlName, len(lines), len(requests))
+				t.Fatalf("строк в %s %d, ожидалось %d", "responses.jsonl", len(lines), len(requests))
 			}
 
 			gotNames := make([]string, 0, len(lines))
@@ -307,7 +307,7 @@ func TestPostResponsesOnDisk(t *testing.T) {
 			}
 			slices.Sort(wantNames)
 			if !slices.Equal(gotNames, wantNames) {
-				t.Errorf("имена в %s = %v, ожидалось %v", jsonlName, gotNames, wantNames)
+				t.Errorf("имена в %s = %v, ожидалось %v", "responses.jsonl", gotNames, wantNames)
 			}
 		})
 	}
@@ -570,7 +570,7 @@ func TestPostJSONLChunks(t *testing.T) {
 		}
 	}
 
-	lines := jsonLines(t, filepath.Join(respDir, jsonlName))
+	lines := jsonLines(t, filepath.Join(respDir, "responses.jsonl"))
 	if len(lines) != files {
 		t.Fatalf("строк %d, ожидалось %d", len(lines), files)
 	}

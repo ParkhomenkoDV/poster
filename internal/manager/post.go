@@ -13,6 +13,7 @@ import (
 	"poster/internal/config"
 	"poster/internal/manager/read"
 	"poster/internal/manager/send"
+	"poster/internal/manager/write"
 
 	"github.com/ParkhomenkoDV/Go/pkg/progress"
 )
@@ -44,9 +45,9 @@ func (m *Manager) Post(ctx context.Context, fileDirs []string, client *http.Clie
 	workers := min(m.Workers, uint64(len(fileDirs)))
 	queue := workers * queueDepth
 
-	mainFile := Writer{dir: m.Res}
+	mainFile := write.Writer{Dir: m.Res}
 	if m.Format&config.FormatJSONL != 0 {
-		mainFile.start(workers)
+		mainFile.Start(workers, queueDepth)
 	}
 
 	tasks := make(chan string, queue)
@@ -86,7 +87,7 @@ func (m *Manager) Post(ctx context.Context, fileDirs []string, client *http.Clie
 		collected = append(collected, res)
 	}
 
-	return collected, mainFile.close()
+	return collected, mainFile.Close()
 }
 
 // work берёт задачи из очереди, пока контекст не отменён, и обрабатывает каждую сама:
@@ -101,10 +102,10 @@ func (m *Manager) work(
 	bar *progress.Bar,
 	taskChan <-chan string,
 	resultChan chan<- result,
-	mainFile *Writer,
+	mainFile *write.Writer,
 ) {
-	buf := &buffers{read: make([]byte, 0, read.InitCapacity)}
-	defer mainFile.flush(buf)
+	buf := &write.Buffers{Read: make([]byte, 0, read.InitCapacity)}
+	defer mainFile.Flush(buf)
 
 	for fileDir := range taskChan {
 		select {
@@ -120,7 +121,7 @@ func (m *Manager) work(
 			statusCode int
 		)
 
-		jsonData, fileSize, err := read.File(fileDir, &buf.read)
+		jsonData, fileSize, err := read.File(fileDir, &buf.Read)
 		if err != nil {
 			res.Err = fmt.Errorf("чтение запроса: %w", err)
 		} else {
@@ -134,7 +135,7 @@ func (m *Manager) work(
 		}
 
 		if res.Err == nil {
-			body, statusCode, err = send.Request(ctx, m.URL, client, jsonData, &buf.body)
+			body, statusCode, err = send.Request(ctx, m.URL, client, jsonData, &buf.Body)
 			res.StatusCode = statusCode
 
 			if err != nil {
@@ -145,7 +146,7 @@ func (m *Manager) work(
 		}
 
 		if res.Err == nil {
-			saveErr := Write(m.Format, m.Indent, mainFile, res.FileName, statusCode, body, buf)
+			saveErr := write.Write(m.Format, m.Indent, mainFile, res.FileName, statusCode, body, buf)
 			if saveErr != nil {
 				res.Err = fmt.Errorf("сохранение ответа: %w", saveErr)
 			}

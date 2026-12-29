@@ -1,29 +1,13 @@
-package manager
+package write
 
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"unicode/utf8"
-
-	"poster/internal/config"
-	"poster/internal/consts"
-	"poster/internal/manager/grow"
-	"poster/internal/proto"
-)
-
-const (
-	// jsonlName — имя общего файла ответов в режиме config.FormatJSONL.
-	jsonlName = "responses.jsonl"
-
-	// jsonlChunkSize — порог передачи блока единственному писателю: строки общего файла
-	// копятся в блоке этого размера и уходят одним обращением к диску.
-	jsonlChunkSize = 64 * consts.KB
 )
 
 // Writer — общий файл ответов: одна строка JSON на ответ, пишут все воркеры.
@@ -34,7 +18,7 @@ const (
 //
 // Порядок строк в файле — порядок готовности блоков, он же порядок готовности файлов.
 type Writer struct {
-	dir string // каталог ответов: в него же пишутся .json и .pb — см. save
+	Dir string // каталог ответов: в него же пишутся .json и .pb — см. save
 
 	chunks chan *bytes.Buffer // блоки, отданные писателю
 	free   chan *bytes.Buffer // освободившиеся блоки
@@ -43,104 +27,18 @@ type Writer struct {
 	closed bool               // ставит только close(); после start каналы не меняются
 }
 
-// buffers — рабочий набор одного воркера: переиспользуется между файлами прогона.
-//
-// Все возвращаемые из пакетов срезы указывают на память этих буферов и действительны
-// до следующего обращения того же воркера.
-//
-// Исключение — chunk: после передачи писателю (см. append, flush) блок воркеру больше
-// не принадлежит, следующий берётся из пула стока.
-type buffers struct {
-	read   []byte        // тело запроса с диска
-	body   bytes.Buffer  // тело ответа от сервера
-	indent bytes.Buffer  // тело, отформатированное по -indent
-	encode []byte        // pb-конверт
-	chunk  *bytes.Buffer // незакрытый блок общего .jsonl
+func New(dir string) Writer {
+	return Writer{
+		Dir: dir,
+	}
 }
 
-// Write пишет тело ответа fileName во все включённые режимы.
-//
-// Каталог ответов один для всех режимов и берётся из стока jsonl — вызывать его отдельно
-// незачем.
-//
-// Ошибкой считается сбой записи файлового стока: modes == config.FormatNone — штатный
-// режим, в нём прогон завершается без файлов на диске. Сбои всех включённых файловых
-// стоков сообщаются вместе — успешно записанный ответ не теряется из-за упавшего соседа.
-//
-// Общий .jsonl ошибкой не оборачивает: он пишется отдельной горутиной, и её сбой
-// возвращается вызывающему Post как ошибка всего прогона, а не одного файла.
-func Write(
-	modes config.Format,
-	indent bool,
-	jsonl *Writer,
-	fileName string,
-	statusCode int,
-	body []byte,
-	buf *buffers,
-) error {
-	var errs []error
-
-	// Тело форматируется один раз на оба файловых режима: -json и -pb при -indent пишут
-	// одни и те же байты. В jsonl форматирование не идёт — строка обязана остаться
-	// одной, поэтому там используется исходное тело.
-	if modes&(config.FormatJSON|config.FormatPB) != 0 {
-		fileBody := body
-		if indent {
-			fileBody = indentBody(body, buf)
-		}
-
-		if modes&config.FormatJSON != 0 {
-			if err := os.WriteFile(filepath.Join(jsonl.dir, fileName), fileBody, 0o644); err != nil {
-				errs = append(errs, err)
-			}
-		}
-		if modes&config.FormatPB != 0 {
-			if err := pb(jsonl.dir, fileName, statusCode, fileBody, buf); err != nil {
-				errs = append(errs, err)
-			}
-		}
-	}
-
-	if modes&config.FormatJSONL != 0 {
-		jsonl.append(buf, fileName, statusCode, body)
-	}
-
-	return errors.Join(errs...)
-}
-
-// pb упаковывает ответ в protobuf-конверт и пишет его в dir вместо .json в .pb.
-//
-// Тело передаётся уже приведённым к виду файловых режимов.
-func pb(dir, fileName string, statusCode int, body []byte, buf *buffers) error {
-	envelope := proto.Response{Status: int32(statusCode), Name: fileName, Body: body}
-
-	size := uint64(proto.Size(&envelope))
-	if uint64(cap(buf.encode)) < size {
-		buf.encode = make([]byte, 0, grow.Up(uint64(cap(buf.encode)), size, 2))
-	}
-	buf.encode = proto.MarshalAppend(buf.encode[:0], &envelope)
-
-	name := strings.TrimSuffix(fileName, ".json") + ".pb"
-	return os.WriteFile(filepath.Join(dir, name), buf.encode, 0o644)
-}
-
-// indentBody форматирует тело переиспользуемым буфером воркера. Не-JSON возвращается
-// как есть; включён ли -indent, решает вызывающий — впустую он не считается.
-func indentBody(body []byte, buf *buffers) []byte {
-	buf.indent.Reset()
-	if err := json.Indent(&buf.indent, body, "", " "); err != nil {
-		return body
-	}
-
-	return buf.indent.Bytes()
-}
-
-// start запускает единственного писателя общего файла; вызывать один раз до воркеров
+// Start запускает единственного писателя общего файла; вызывать один раз до воркеров
 // только когда режим config.FormatJSONL включён.
 //
 // Глубина очереди блоков — queueDepth на воркера: воркер, не дождавшийся писателя,
 // просто продолжает дописывать свой блок.
-func (s *Writer) start(workers uint64) {
+func (s *Writer) Start(workers, queueDepth uint64) {
 	s.chunks = make(chan *bytes.Buffer, workers*queueDepth)
 	s.free = make(chan *bytes.Buffer, 2*workers+1)
 	s.done = make(chan struct{})
@@ -161,12 +59,12 @@ func (s *Writer) write() {
 	for chunk := range s.chunks {
 		if file == nil && s.err == nil && chunk.Len() > 0 {
 			opened, err := os.OpenFile(
-				filepath.Join(s.dir, jsonlName),
+				filepath.Join(s.Dir, "responses.jsonl"),
 				os.O_CREATE|os.O_TRUNC|os.O_WRONLY,
 				0o644,
 			)
 			if err != nil {
-				s.err = fmt.Errorf("открытие %s: %w", jsonlName, err)
+				s.err = fmt.Errorf("открытие %s: %w", "responses.jsonl", err)
 			}
 			file = opened
 		}
@@ -174,10 +72,10 @@ func (s *Writer) write() {
 		if file != nil {
 			if _, writeErr := file.Write(chunk.Bytes()); writeErr != nil {
 				if s.err == nil {
-					s.err = fmt.Errorf("запись %s: %w", jsonlName, writeErr)
+					s.err = fmt.Errorf("запись %s: %w", "responses.jsonl", writeErr)
 				}
 				if closeErr := file.Close(); closeErr != nil && s.err == nil {
-					s.err = fmt.Errorf("закрытие %s: %w", jsonlName, closeErr)
+					s.err = fmt.Errorf("закрытие %s: %w", "responses.jsonl", closeErr)
 				}
 
 				file = nil
@@ -193,7 +91,7 @@ func (s *Writer) write() {
 	}
 
 	if closeErr := file.Close(); closeErr != nil && s.err == nil {
-		s.err = fmt.Errorf("закрытие %s: %w", jsonlName, closeErr)
+		s.err = fmt.Errorf("закрытие %s: %w", "responses.jsonl", closeErr)
 	}
 }
 
@@ -204,7 +102,7 @@ func (s *Writer) write() {
 // поэтому оно уплотняется json.Compact.
 //
 // Ошибки нет: сбой записи принадлежит писателю и возвращается им же из close.
-func (s *Writer) append(buf *buffers, fileName string, statusCode int, body []byte) {
+func (s *Writer) append(buf *Buffers, fileName string, statusCode int, body []byte) {
 	if buf.chunk == nil {
 		buf.chunk = s.take(jsonlChunkSize)
 	}
@@ -212,13 +110,13 @@ func (s *Writer) append(buf *buffers, fileName string, statusCode int, body []by
 	appendJSONLine(buf.chunk, fileName, statusCode, body)
 
 	if buf.chunk.Len() >= jsonlChunkSize {
-		s.flush(buf)
+		s.Flush(buf)
 	}
 }
 
-// flush отдаёт писателю недописанный блок воркера. Вызывается при выходе воркера — до
+// Flush отдаёт писателю недописанный блок воркера. Вызывается при выходе воркера — до
 // того как закрыт канал блоков; повторный вызов безопасен.
-func (s *Writer) flush(buf *buffers) {
+func (s *Writer) Flush(buf *Buffers) {
 	if s.chunks == nil || buf.chunk == nil || buf.chunk.Len() == 0 {
 		return
 	}
@@ -253,9 +151,9 @@ func (s *Writer) recycle(chunk *bytes.Buffer) {
 	}
 }
 
-// close закрывает очередь блоков, ждёт писателя и возвращает первую ошибку записи.
+// Close закрывает очередь блоков, ждёт писателя и возвращает первую ошибку записи.
 // Возвращает nil, если файл не создавался. Повторный вызов безопасен.
-func (s *Writer) close() error {
+func (s *Writer) Close() error {
 	if s.chunks == nil || s.closed {
 		return nil
 	}
