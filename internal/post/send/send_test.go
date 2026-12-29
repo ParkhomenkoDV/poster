@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// TestSendRequest проверяет успешный путь: заголовки запроса, тело и статус ответа,
+// TestRequest проверяет успешный путь: заголовки запроса, тело и статус ответа,
 // переиспользование буфера между вызовами.
-func TestSendRequest(t *testing.T) {
+func TestRequest(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("эхо возвращается как есть", func(t *testing.T) {
@@ -80,8 +80,8 @@ func TestSendRequest(t *testing.T) {
 	})
 }
 
-// TestSendRequestErrors проверяет не-2xx, обрыв соединения и отмену контекста.
-func TestSendRequestErrors(t *testing.T) {
+// TestRequestErrors проверяет не-2xx, обрыв соединения и отмену контекста.
+func TestRequestErrors(t *testing.T) {
 	ctx := context.Background()
 	client := &http.Client{Timeout: 5 * time.Second}
 	buf := bytes.NewBuffer(make([]byte, 0, 64))

@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// BenchmarkSendRequest измеряет round-trip одного запроса через sendRequest; сервер отвечает
+// BenchmarkRequest измеряет round-trip одного запроса через sendRequest; сервер отвечает
 // эхом. Буфер ответа один на под-замер — так же, как у воркера.
-func BenchmarkSendRequest(b *testing.B) {
+func BenchmarkRequest(b *testing.B) {
 	sizes := []struct {
 		name string
 		size int
@@ -26,7 +26,9 @@ func BenchmarkSendRequest(b *testing.B) {
 
 	payloads := make(map[string][]byte, len(sizes))
 	for _, s := range sizes {
-		payloads[s.name] = utils.MakeJSONWithSize(b, s.size)
+		if body, err := utils.MakeJSONWithSize(s.size); err != nil {
+			payloads[s.name] = body
+		}
 	}
 
 	stub, _ := server.Echo(b)
