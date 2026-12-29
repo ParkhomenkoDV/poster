@@ -1,11 +1,25 @@
-package manager
+package read
 
 import (
+	"bytes"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"poster/internal/consts"
 )
+
+// makeFileInDir создаёт файл заданного размера и возвращает путь к нему.
+func makeFileInDir(tb testing.TB, dir, name string, size int) string {
+	tb.Helper()
+
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), size), 0644); err != nil {
+		tb.Fatalf("создание %s: %v", name, err)
+	}
+
+	return path
+}
 
 // BenchmarkReadFile сравнивает чтение с переиспользуемым буфером с чтением os.ReadFile,
 // а также измеряет цену разового выделения буфера под файл.
@@ -23,7 +37,7 @@ func BenchmarkReadFile(b *testing.B) {
 	dir := b.TempDir()
 	paths := make(map[string]string, len(sizes))
 	for _, s := range sizes {
-		paths[s.name] = benchFile(b, dir, s.name+".json", s.size)
+		paths[s.name] = makeFileInDir(b, dir, s.name+".json", s.size)
 	}
 
 	b.Run("reused-buffer", func(b *testing.B) {
@@ -31,14 +45,14 @@ func BenchmarkReadFile(b *testing.B) {
 			path := paths[s.name]
 
 			b.Run(s.name, func(b *testing.B) {
-				buf := make([]byte, 0, initReadCap) // начальный буфер воркера
+				buf := make([]byte, 0, InitCapacity) // начальный буфер воркера
 
 				b.ReportAllocs()
 				b.SetBytes(int64(s.size))
 				b.ResetTimer()
 
 				for b.Loop() {
-					data, size, err := readFile(path, &buf)
+					data, size, err := File(path, &buf)
 					if err != nil {
 						b.Fatalf("readFile: %v", err)
 					}
@@ -85,7 +99,7 @@ func BenchmarkReadFile(b *testing.B) {
 
 				for b.Loop() {
 					buf := make([]byte, 0, 512)
-					if _, _, err := readFile(path, &buf); err != nil {
+					if _, _, err := File(path, &buf); err != nil {
 						b.Fatalf("readFile: %v", err)
 					}
 				}
@@ -101,10 +115,10 @@ func BenchmarkReadFile(b *testing.B) {
 		b.SetBytes(size)
 
 		b.RunParallel(func(pb *testing.PB) {
-			buf := make([]byte, 0, initReadCap)
+			buf := make([]byte, 0, InitCapacity)
 
 			for pb.Next() {
-				if _, _, err := readFile(path, &buf); err != nil {
+				if _, _, err := File(path, &buf); err != nil {
 					b.Fatalf("readFile: %v", err)
 				}
 			}

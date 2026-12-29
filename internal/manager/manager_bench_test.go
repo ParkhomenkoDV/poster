@@ -1,7 +1,6 @@
 package manager
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"poster/internal/config"
@@ -9,20 +8,6 @@ import (
 	"strings"
 	"testing"
 )
-
-// Имена под-бенчмарков — латиницей и без пробелов: их разбирают benchstat и фильтры -bench.
-
-// benchFile создаёт файл заданного размера и возвращает путь к нему.
-func benchFile(tb testing.TB, dir, name string, size int) string {
-	tb.Helper()
-
-	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), size), 0644); err != nil {
-		tb.Fatalf("создание %s: %v", name, err)
-	}
-
-	return path
-}
 
 // benchPayload собирает валидный JSON длиной ровно size байт.
 func benchPayload(tb testing.TB, size int) []byte {

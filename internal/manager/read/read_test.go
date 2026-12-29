@@ -1,15 +1,14 @@
-package manager
+package read
 
 import (
 	"bytes"
-	"math"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
-// TestReadFile проверяет чтение файлов разным начальным размером буфера.
-func TestReadFile(t *testing.T) {
+// TestFile проверяет чтение файлов разным начальным размером буфера.
+func TestFile(t *testing.T) {
 	const small = `{"id":1}`
 
 	tests := []struct {
@@ -17,12 +16,12 @@ func TestReadFile(t *testing.T) {
 		want       []byte
 		initialCap int
 	}{
-		{name: "файл меньше буфера", want: []byte(small), initialCap: initReadCap},
+		{name: "файл меньше буфера", want: []byte(small), initialCap: InitCapacity},
 		{name: "ёмкость равна размеру файла", want: []byte(small), initialCap: len(small)},
-		{name: "ёмкость меньше файла", want: bytes.Repeat([]byte("x"), initReadCap+1), initialCap: 16},
-		{name: "пустой файл", want: nil, initialCap: initReadCap},
-		{name: "многострочный JSON", want: []byte("{\n  \"a\": [1, 2, 3]\n}\n"), initialCap: initReadCap},
-		{name: "байты не ASCII", want: []byte(`{"s":"привет"}`), initialCap: initReadCap},
+		{name: "ёмкость меньше файла", want: bytes.Repeat([]byte("x"), InitCapacity+1), initialCap: 16},
+		{name: "пустой файл", want: nil, initialCap: InitCapacity},
+		{name: "многострочный JSON", want: []byte("{\n  \"a\": [1, 2, 3]\n}\n"), initialCap: InitCapacity},
+		{name: "байты не ASCII", want: []byte(`{"s":"привет"}`), initialCap: InitCapacity},
 	}
 
 	for _, test := range tests {
@@ -34,7 +33,7 @@ func TestReadFile(t *testing.T) {
 
 			buf := make([]byte, 0, test.initialCap)
 
-			data, size, err := readFile(path, &buf)
+			data, size, err := File(path, &buf)
 			if err != nil {
 				t.Fatalf("readFile: %v", err)
 			}
@@ -52,9 +51,9 @@ func TestReadFile(t *testing.T) {
 	}
 }
 
-// TestReadFileBufferReuse проверяет переиспользование буфера:
+// TestFileBufferReuse проверяет переиспользование буфера:
 // чтение меньшего файла после большего не должно тянуть хвост предыдущих данных и перевыделять память.
-func TestReadFileBufferReuse(t *testing.T) {
+func TestFileBufferReuse(t *testing.T) {
 	dir := t.TempDir()
 
 	big := bytes.Repeat([]byte("b"), 64*1024)
@@ -83,7 +82,7 @@ func TestReadFileBufferReuse(t *testing.T) {
 	buf := make([]byte, 0, 1024)
 
 	for i, step := range steps {
-		data, size, err := readFile(step.path, &buf)
+		data, size, err := File(step.path, &buf)
 		if err != nil {
 			t.Fatalf("шаг %d: readFile: %v", i, err)
 		}
@@ -96,7 +95,7 @@ func TestReadFileBufferReuse(t *testing.T) {
 	}
 
 	grown := cap(buf)
-	data, _, err := readFile(smallPath, &buf)
+	data, _, err := File(smallPath, &buf)
 	if err != nil {
 		t.Fatalf("readFile после роста: %v", err)
 	}
@@ -108,8 +107,8 @@ func TestReadFileBufferReuse(t *testing.T) {
 	}
 }
 
-// TestReadFileErrors проверяет отказ на недоступном файле и на каталоге вместо файла.
-func TestReadFileErrors(t *testing.T) {
+// TestFileErrors проверяет отказ на недоступном файле и на каталоге вместо файла.
+func TestFileErrors(t *testing.T) {
 	dir := t.TempDir()
 
 	subDir := filepath.Join(dir, "requests")
@@ -129,47 +128,12 @@ func TestReadFileErrors(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			buf := make([]byte, 0, 16)
 
-			data, size, err := readFile(test.path, &buf)
+			data, size, err := File(test.path, &buf)
 			if err == nil {
 				t.Fatalf("ожидалась ошибка, получено %d байт данных", len(data))
 			}
 			if data != nil || size != 0 {
 				t.Errorf("при ошибке данные = %q, размер = %d, ожидалось nil/0", data, size)
-			}
-		})
-	}
-}
-
-// TestGrow проверяет рост буфера: кратное наращивание, прямое выделение под большой файл
-// и защиту от переполнения при умножении.
-func TestGrow(t *testing.T) {
-	tests := []struct {
-		name     string
-		capacity uint64
-		need     uint64
-		increase uint64
-		want     uint64
-	}{
-		{name: "нулевая ёмкость — ровно под файл", capacity: 0, need: 100, increase: 2, want: 100},
-		{name: "нулевой множитель — ровно под файл", capacity: 64, need: 100, increase: 0, want: 100},
-		{name: "кратное наращивание", capacity: 64, need: 100, increase: 2, want: 128},
-		{name: "граница кратного роста", capacity: 64, need: 128, increase: 2, want: 128},
-		{name: "файл больше удвоенной ёмкости", capacity: 64, need: 200, increase: 2, want: 200},
-		{name: "множитель больше ёмкости", capacity: 8, need: 600, increase: 16, want: 600},
-		{
-			name:     "переполнение при умножении",
-			capacity: math.MaxUint64/2 + 1,
-			need:     1 << 20,
-			increase: 2,
-			want:     1 << 20,
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := grow(test.capacity, test.need, test.increase); got != test.want {
-				t.Errorf("grow(%d, %d, %d) = %d, ожидалось %d",
-					test.capacity, test.need, test.increase, got, test.want)
 			}
 		})
 	}

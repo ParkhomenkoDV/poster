@@ -3,6 +3,7 @@ package manager
 import (
 	"bytes"
 	"poster/internal/consts"
+	"poster/internal/manager/write/utils"
 	"testing"
 )
 
@@ -21,7 +22,7 @@ func BenchmarkSendRequest(b *testing.B) {
 
 	payloads := make(map[string][]byte, len(sizes))
 	for _, s := range sizes {
-		payloads[s.name] = benchPayload(b, s.size)
+		payloads[s.name] = utils.BenchPayload(b, s.size)
 	}
 
 	stub, _ := echoServer(b)

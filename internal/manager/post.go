@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
-	"poster/internal/config"
 	"sync"
 	"time"
+
+	"poster/internal/config"
+	"poster/internal/manager/read"
 
 	"github.com/ParkhomenkoDV/Go/pkg/progress"
 )
@@ -90,10 +92,8 @@ func (m *Manager) Post(ctx context.Context, fileDirs []string, client *http.Clie
 // чтение, отправка, сохранение, проверка ответа.
 //
 // Буферы воркера живут здесь же и переходят от файла к файлу.
-//
-// Этапы идут конвейером: первый же сбой выставляет res.Err, а остальные этапы
-// отсекаются проверкой res.Err == nil. Так подсчёт прогресс-бара выполняется ровно один
-// раз на файл и воркер не выходит из цикла на бракованном файле.
+// Этапы идут конвейером.
+// Первый же сбой выставляет res.Err, а остальные этапы отсекаются проверкой res.Err == nil.
 func (m *Manager) work(
 	ctx context.Context,
 	client *http.Client,
@@ -102,7 +102,7 @@ func (m *Manager) work(
 	resultChan chan<- result,
 	mainFile *writer,
 ) {
-	buf := &buffers{read: make([]byte, 0, initReadCap)}
+	buf := &buffers{read: make([]byte, 0, read.InitCapacity)}
 	defer mainFile.flush(buf)
 
 	for fileDir := range taskChan {
@@ -119,7 +119,7 @@ func (m *Manager) work(
 			statusCode int
 		)
 
-		jsonData, fileSize, err := readFile(fileDir, &buf.read)
+		jsonData, fileSize, err := read.File(fileDir, &buf.read)
 		if err != nil {
 			res.Err = fmt.Errorf("чтение запроса: %w", err)
 		} else {
@@ -144,7 +144,7 @@ func (m *Manager) work(
 		}
 
 		if res.Err == nil {
-			saveErr := save(m.Format, m.Indent, mainFile, res.FileName, statusCode, body, buf)
+			saveErr := Write(m.Format, m.Indent, mainFile, res.FileName, statusCode, body, buf)
 			if saveErr != nil {
 				res.Err = fmt.Errorf("сохранение ответа: %w", saveErr)
 			}

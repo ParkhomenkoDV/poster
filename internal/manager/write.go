@@ -13,6 +13,7 @@ import (
 
 	"poster/internal/config"
 	"poster/internal/consts"
+	"poster/internal/manager/grow"
 	"poster/internal/proto"
 )
 
@@ -57,7 +58,7 @@ type buffers struct {
 	chunk  *bytes.Buffer // незакрытый блок общего .jsonl
 }
 
-// save пишет тело ответа fileName во все включённые режимы.
+// Write пишет тело ответа fileName во все включённые режимы.
 //
 // Каталог ответов один для всех режимов и берётся из стока jsonl — вызывать его отдельно
 // незачем.
@@ -68,7 +69,7 @@ type buffers struct {
 //
 // Общий .jsonl ошибкой не оборачивает: он пишется отдельной горутиной, и её сбой
 // возвращается вызывающему Post как ошибка всего прогона, а не одного файла.
-func save(
+func Write(
 	modes config.Format,
 	indent bool,
 	jsonl *writer,
@@ -94,7 +95,7 @@ func save(
 			}
 		}
 		if modes&config.FormatPB != 0 {
-			if err := savePB(jsonl.dir, fileName, statusCode, fileBody, buf); err != nil {
+			if err := pb(jsonl.dir, fileName, statusCode, fileBody, buf); err != nil {
 				errs = append(errs, err)
 			}
 		}
@@ -107,15 +108,15 @@ func save(
 	return errors.Join(errs...)
 }
 
-// savePB упаковывает ответ в protobuf-конверт и пишет его в dir вместо .json в .pb.
+// pb упаковывает ответ в protobuf-конверт и пишет его в dir вместо .json в .pb.
 //
 // Тело передаётся уже приведённым к виду файловых режимов.
-func savePB(dir, fileName string, statusCode int, body []byte, buf *buffers) error {
+func pb(dir, fileName string, statusCode int, body []byte, buf *buffers) error {
 	envelope := proto.Response{Status: int32(statusCode), Name: fileName, Body: body}
 
 	size := uint64(proto.Size(&envelope))
 	if uint64(cap(buf.encode)) < size {
-		buf.encode = make([]byte, 0, grow(uint64(cap(buf.encode)), size, 2))
+		buf.encode = make([]byte, 0, grow.Up(uint64(cap(buf.encode)), size, 2))
 	}
 	buf.encode = proto.MarshalAppend(buf.encode[:0], &envelope)
 
