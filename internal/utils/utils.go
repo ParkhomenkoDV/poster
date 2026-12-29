@@ -2,6 +2,8 @@ package utils
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -14,4 +16,19 @@ func MakeJSONWithSize(size int) ([]byte, error) {
 	}
 
 	return []byte(`{"data":"` + strings.Repeat("a", size-len(envelope)) + `"}`), nil
+}
+
+// MakeFileInDir создаёт файл заданного размера и возвращает путь к нему.
+func MakeFileInDir(dir, name string, size int) (string, error) {
+	path := filepath.Join(dir, name)
+	body, err := MakeJSONWithSize(size)
+	if err != nil {
+		return "", err
+	}
+
+	if err := os.WriteFile(path, body, 0644); err != nil {
+		return "", fmt.Errorf("создание %s: %v", name, err)
+	}
+
+	return path, nil
 }

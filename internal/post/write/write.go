@@ -78,6 +78,17 @@ func Write(
 	return errors.Join(errs...)
 }
 
+// indentBody форматирует тело переиспользуемым буфером воркера. Не-JSON возвращается
+// как есть; включён ли -indent, решает вызывающий — впустую он не считается.
+func indentBody(body []byte, buf *Buffers) []byte {
+	buf.indent.Reset()
+	if err := json.Indent(&buf.indent, body, "", " "); err != nil {
+		return body
+	}
+
+	return buf.indent.Bytes()
+}
+
 // pb упаковывает ответ в protobuf-конверт и пишет его в dir вместо .json в .pb.
 //
 // Тело передаётся уже приведённым к виду файловых режимов.
@@ -92,15 +103,4 @@ func pb(dir, fileName string, statusCode int, body []byte, buf *Buffers) error {
 
 	name := strings.TrimSuffix(fileName, ".json") + ".pb"
 	return os.WriteFile(filepath.Join(dir, name), buf.Encode, 0o644)
-}
-
-// indentBody форматирует тело переиспользуемым буфером воркера. Не-JSON возвращается
-// как есть; включён ли -indent, решает вызывающий — впустую он не считается.
-func indentBody(body []byte, buf *Buffers) []byte {
-	buf.indent.Reset()
-	if err := json.Indent(&buf.indent, body, "", " "); err != nil {
-		return body
-	}
-
-	return buf.indent.Bytes()
 }

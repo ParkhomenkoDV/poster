@@ -14,13 +14,15 @@ func Status(tb testing.TB, status int, body string) (*httptest.Server, *atomic.I
 
 	var served atomic.Int64
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		served.Add(1)
-		_, _ = io.Copy(io.Discard, r.Body)
+	server := httptest.NewServer(
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			served.Add(1)
+			_, _ = io.Copy(io.Discard, r.Body)
 
-		w.WriteHeader(status)
-		_, _ = io.WriteString(w, body)
-	}))
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, body)
+		}),
+	)
 	tb.Cleanup(server.Close)
 
 	return server, &served
@@ -32,19 +34,21 @@ func Echo(tb testing.TB) (*httptest.Server, *atomic.Int64) {
 
 	var served atomic.Int64
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		served.Add(1)
+	server := httptest.NewServer(
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			served.Add(1)
 
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
 
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(body)
-	}))
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(body)
+		}),
+	)
 	tb.Cleanup(server.Close)
 
 	return server, &served
@@ -60,13 +64,15 @@ func Blocked(tb testing.TB) (*httptest.Server, chan struct{}, chan struct{}) {
 	inflight := make(chan struct{}, 1)
 	release := make(chan struct{})
 
-	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		select {
-		case inflight <- struct{}{}:
-		default:
-		}
-		<-release
-	}))
+	server := httptest.NewServer(
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			select {
+			case inflight <- struct{}{}:
+			default:
+			}
+			<-release
+		}),
+	)
 	tb.Cleanup(server.Close)
 
 	return server, inflight, release

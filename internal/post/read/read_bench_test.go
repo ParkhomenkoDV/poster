@@ -1,43 +1,32 @@
 package read
 
 import (
-	"bytes"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"poster/internal/consts"
+	"poster/internal/utils"
 )
 
-// makeFileInDir создаёт файл заданного размера и возвращает путь к нему.
-func makeFileInDir(tb testing.TB, dir, name string, size int) string {
-	tb.Helper()
-
-	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), size), 0644); err != nil {
-		tb.Fatalf("создание %s: %v", name, err)
-	}
-
-	return path
-}
-
-// BenchmarkReadFile сравнивает чтение с переиспользуемым буфером с чтением os.ReadFile,
+// BenchmarkFile сравнивает чтение с переиспользуемым буфером с чтением os.ReadFile,
 // а также измеряет цену разового выделения буфера под файл.
-func BenchmarkReadFile(b *testing.B) {
+func BenchmarkFile(b *testing.B) {
 	sizes := []struct {
 		name string
 		size int
 	}{
 		{name: "1KB", size: consts.KB},
 		{name: "64KB", size: 64 * consts.KB},
-		{name: "1MB", size: 1 << 20},
-		{name: "10MB", size: 10 << 20},
+		{name: "1MB", size: consts.MB},
+		{name: "10MB", size: 10 * consts.MB},
 	}
 
 	dir := b.TempDir()
 	paths := make(map[string]string, len(sizes))
 	for _, s := range sizes {
-		paths[s.name] = makeFileInDir(b, dir, s.name+".json", s.size)
+		if path, err := utils.MakeFileInDir(dir, s.name+".json", s.size); err != nil {
+			paths[s.name] = path
+		}
 	}
 
 	b.Run("reused-buffer", func(b *testing.B) {
