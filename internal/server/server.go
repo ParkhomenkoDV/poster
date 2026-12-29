@@ -50,11 +50,11 @@ func Echo(tb testing.TB) (*httptest.Server, *atomic.Int64) {
 	return server, &served
 }
 
-// Block держит каждый запрос до close(release); о первом запросе сообщает в inflight.
+// Blocked держит каждый запрос до close(release); о первом запросе сообщает в inflight.
 //
 // Ответ не пишется вовсе, поэтому вызывающий обязан закрыть release раньше, чем сработает
 // Cleanup закрывающий сервер: httptest.Server.Close ждёт возврата хендлеров.
-func Block(tb testing.TB) (*httptest.Server, chan struct{}, chan struct{}) {
+func Blocked(tb testing.TB) (*httptest.Server, chan struct{}, chan struct{}) {
 	tb.Helper()
 
 	inflight := make(chan struct{}, 1)

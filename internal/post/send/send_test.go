@@ -209,7 +209,7 @@ func TestRequestErrors(t *testing.T) {
 		// Хендлер держит соединение до close(release): ориентация на r.Context().Done() не
 		// гарантирует, что сервер вообще заметит закрытие клиента, а httptest.Server.Close
 		// ждёт возврата хендлера и на этом зависает.
-		blocked, _, release := server.Block(t)
+		blocked, _, release := server.Blocked(t)
 		defer close(release)
 
 		requestCtx, cancel := context.WithCancel(ctx)
