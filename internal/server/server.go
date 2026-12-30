@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
+	"time"
 )
 
 // Status отвечает фиксированным статусом и телом.
@@ -42,6 +43,33 @@ func Echo() (*httptest.Server, *atomic.Int64) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(body)
+		}),
+	)
+
+	return server, &served
+}
+
+// Duration отвечает через dur 200 эхом тела и считает принятые запросы.
+func Duration(dur time.Duration) (*httptest.Server, *atomic.Int64) {
+	var served atomic.Int64
+
+	server := httptest.NewServer(
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+
+			served.Add(1)
+
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(body)
+
+			time.Sleep(time.Since(start))
 		}),
 	)
 

@@ -32,3 +32,14 @@ func MakeFileInDir(dir, name string, size int) (string, error) {
 
 	return path, nil
 }
+
+// MakeFilesInDir создаёт каталог из count заявок тела requestK КиБ и возвращает его путь.
+func MakeFilesInDir(dir string, size, count int) error {
+	for i := range count {
+		if _, err := MakeFileInDir(dir, fmt.Sprintf("%d.json", i), size); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
