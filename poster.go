@@ -64,8 +64,6 @@ func main() {
 			slog.String("res", cfg.Res),
 			slog.Bool("valid", cfg.Valid),
 			slog.Bool("indent", cfg.Indent),
-			slog.Bool("json", cfg.JSON),
-			slog.Bool("pb", cfg.PB),
 			slog.Uint64("timeout", cfg.Timeout),
 			slog.Uint64("workers", cfg.Workers),
 			slog.String("level", cfg.Log),
@@ -111,15 +109,8 @@ func main() {
 
 	// Запускаем обработку
 	start := time.Now()
-	results, err := post.Post(ctx, cfg, client)
+	results := post.Post(ctx, cfg, client)
 	totalDuration := time.Since(start)
-
-	if err != nil {
-		lgr.LogAttrs(ctx, slog.LevelError, "Ошиюка записи ответов",
-			slog.String("directiry", cfg.Res),
-			slog.String("error", err.Error()),
-		)
-	}
 
 	// Считаем статистику
 	successCount, errorCount := 0, 0
@@ -146,9 +137,6 @@ func main() {
 	fmt.Printf("⚡ Скорость: %.2f файлов/сек\n", float64(len(results))/totalDuration.Seconds())
 	if ctx.Err() != nil {
 		fmt.Print("⏹️ Рассылка остановлена по сигналу\n")
-		os.Exit(exitError)
-	}
-	if err != nil {
 		os.Exit(exitError)
 	}
 }

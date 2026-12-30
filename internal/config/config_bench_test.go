@@ -22,7 +22,7 @@ func BenchmarkParse(b *testing.B) {
 
 // BenchmarkNormalize измеряет нормализацию пути запросов.
 func BenchmarkNormalize(b *testing.B) {
-	f := flags{req: "requests"}
+	f := Flags{req: "requests"}
 
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -34,7 +34,7 @@ func BenchmarkNormalize(b *testing.B) {
 
 // BenchmarkValidate измеряет валидацию готовых флагов.
 func BenchmarkValidate(b *testing.B) {
-	f := flags{URL: "http://localhost:8080/execute", req: "requests", Log: "info", Timeout: 5, Workers: 4}
+	f := Flags{URL: "http://localhost:8080/execute", req: "requests", Log: "info", Timeout: 5, Workers: 4}
 
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -42,20 +42,6 @@ func BenchmarkValidate(b *testing.B) {
 	for b.Loop() {
 		if err := validate(f); err != nil {
 			b.Fatal(err)
-		}
-	}
-}
-
-// BenchmarkGetFormat измеряет сборку маски форматов из флагов.
-func BenchmarkGetFormat(b *testing.B) {
-	f := flags{JSON: true, PB: true, JSONL: true}
-
-	b.ReportAllocs()
-	b.ResetTimer()
-
-	for b.Loop() {
-		if getFormat(f) != FormatJSON|FormatPB|FormatJSONL {
-			b.Fatal("неверная маска")
 		}
 	}
 }

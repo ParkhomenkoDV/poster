@@ -41,14 +41,9 @@ type result struct {
 //
 // Порядок результатов не определён.
 // Файлы, до которых не дошла очередь из-за отмены ctx, результата не получают.
-func Post(ctx context.Context, cfg config.Config, client *http.Client) ([]result, error) {
+func Post(ctx context.Context, cfg config.Config, client *http.Client) []result {
 	workers := min(cfg.Workers, uint64(len(cfg.Dirs)))
 	queue := workers * queueDepth
-
-	mainFile := write.Writer{Dir: cfg.Res}
-	if cfg.Format&config.FormatJSONL != 0 {
-		mainFile.Start(workers, queueDepth)
-	}
 
 	tasks := make(chan string, queue)
 	results := make(chan result, queue)
@@ -60,7 +55,7 @@ func Post(ctx context.Context, cfg config.Config, client *http.Client) ([]result
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Go(func() {
-			work(ctx, cfg, client, bar, tasks, results, &mainFile)
+			work(ctx, cfg, client, bar, tasks, results)
 		})
 	}
 
@@ -87,7 +82,7 @@ func Post(ctx context.Context, cfg config.Config, client *http.Client) ([]result
 		collected = append(collected, res)
 	}
 
-	return collected, mainFile.Close()
+	return collected
 }
 
 // work берёт задачи из очереди, пока контекст не отменён, и обрабатывает каждую сама:
@@ -103,10 +98,8 @@ func work(
 	bar *progress.Bar,
 	taskChan <-chan string,
 	resultChan chan<- result,
-	mainFile *write.Writer,
 ) {
 	buf := &write.Buffers{Read: make([]byte, 0, read.InitCapacity)}
-	defer mainFile.Flush(buf)
 
 	for fileDir := range taskChan {
 		select {
@@ -147,7 +140,7 @@ func work(
 		}
 
 		if res.Err == nil {
-			saveErr := write.Write(cfg.Format, cfg.Indent, mainFile, res.FileName, statusCode, body, buf)
+			saveErr := write.Write(cfg, res.FileName, statusCode, body, buf)
 			if saveErr != nil {
 				res.Err = fmt.Errorf("сохранение ответа: %w", saveErr)
 			}

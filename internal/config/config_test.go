@@ -9,30 +9,29 @@ import (
 )
 
 func TestValidate(t *testing.T) {
-	base := func() flags {
-		return flags{
+	base := func() Flags {
+		return Flags{
 			URL:     "http://localhost:8080/execute",
 			req:     "requests",
 			Log:     "info",
 			Timeout: 5,
 			Workers: 1,
-			JSON:    true,
 		}
 	}
 
 	tests := []struct {
 		wantErr error
-		mutate  func(*flags)
+		mutate  func(*Flags)
 		name    string
 	}{
-		{name: "valid", mutate: func(c *flags) {}},
-		{name: "empty req", mutate: func(c *flags) { c.req = "" }, wantErr: ErrEmptyReq},
-		{name: "empty url", mutate: func(c *flags) { c.URL = "" }, wantErr: ErrInvalidURL},
-		{name: "bad url", mutate: func(c *flags) { c.URL = "://bad" }, wantErr: ErrInvalidURL},
-		{name: "zero timeout", mutate: func(c *flags) { c.Timeout = 0 }, wantErr: ErrInvalidTimeout},
-		{name: "zero workers", mutate: func(c *flags) { c.Workers = 0 }, wantErr: ErrInvalidWorkers},
-		{name: "bad log", mutate: func(c *flags) { c.Log = "verbose" }, wantErr: ErrInvalidLog},
-		{name: "empty log ok", mutate: func(c *flags) { c.Log = "" }},
+		{name: "valid", mutate: func(c *Flags) {}},
+		{name: "empty req", mutate: func(c *Flags) { c.req = "" }, wantErr: ErrEmptyReq},
+		{name: "empty url", mutate: func(c *Flags) { c.URL = "" }, wantErr: ErrInvalidURL},
+		{name: "bad url", mutate: func(c *Flags) { c.URL = "://bad" }, wantErr: ErrInvalidURL},
+		{name: "zero timeout", mutate: func(c *Flags) { c.Timeout = 0 }, wantErr: ErrInvalidTimeout},
+		{name: "zero workers", mutate: func(c *Flags) { c.Workers = 0 }, wantErr: ErrInvalidWorkers},
+		{name: "bad log", mutate: func(c *Flags) { c.Log = "verbose" }, wantErr: ErrInvalidLog},
+		{name: "empty log ok", mutate: func(c *Flags) { c.Log = "" }},
 	}
 
 	for _, test := range tests {
@@ -48,28 +47,6 @@ func TestValidate(t *testing.T) {
 			}
 			if !errors.Is(err, test.wantErr) {
 				t.Errorf("err = %v, want %v", err, test.wantErr)
-			}
-		})
-	}
-}
-
-func TestGetFormat(t *testing.T) {
-	tests := []struct {
-		name string
-		in   flags
-		want Format
-	}{
-		{name: "none", in: flags{}, want: FormatNone},
-		{name: "json", in: flags{JSON: true}, want: FormatJSON},
-		{name: "pb", in: flags{PB: true}, want: FormatPB},
-		{name: "jsonl", in: flags{JSONL: true}, want: FormatJSONL},
-		{name: "json+pb", in: flags{JSON: true, PB: true}, want: FormatJSON | FormatPB},
-		{name: "all", in: flags{JSON: true, PB: true, JSONL: true}, want: FormatJSON | FormatPB | FormatJSONL},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := getFormat(tt.in); got != tt.want {
-				t.Errorf("getFormat() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -178,28 +155,24 @@ func TestNew(t *testing.T) {
 		res      string
 		args     []string
 		wantDirs int
-		wantFmt  Format
 	}{
 		{
 			name:     "success dir",
 			res:      "answers",
 			args:     []string{"-req", "requests", "-json"},
 			wantDirs: 0, // в requests нет json-файлов
-			wantFmt:  FormatJSON,
 		},
 		{
 			name:     "success json file",
 			res:      "answers",
 			args:     []string{"-req", jsonFile, "-json", "-pb", "-timeout", "10", "-workers", "2"},
 			wantDirs: 1,
-			wantFmt:  FormatJSON | FormatPB,
 		},
 		{
 			name:     "no format",
 			res:      "answers",
 			args:     []string{"-req", "requests"},
 			wantDirs: 0,
-			wantFmt:  FormatNone,
 		},
 		{name: "empty res", res: "", args: []string{"-req", "requests", "-json"}, wantErr: ErrEmptyRes},
 		{name: "empty req", res: "answers", args: []string{"-req", "", "-json"}, wantErr: ErrEmptyReq},
@@ -227,9 +200,6 @@ func TestNew(t *testing.T) {
 			}
 			if cfg.Res == "" {
 				t.Errorf("cfg.Res is empty")
-			}
-			if cfg.Format != test.wantFmt {
-				t.Errorf("cfg.Format = %v, want %v", cfg.Format, test.wantFmt)
 			}
 			if len(cfg.Dirs) != test.wantDirs {
 				t.Errorf("len(cfg.Dirs) = %d, want %d (%v)", len(cfg.Dirs), test.wantDirs, cfg.Dirs)

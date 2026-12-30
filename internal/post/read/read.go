@@ -3,10 +3,10 @@ package read
 import (
 	"fmt"
 	"io"
+	"math"
 	"os"
 
 	"poster/internal/consts"
-	"poster/internal/post/grow"
 )
 
 // InitCapacity — стартовая ёмкость читательского буфера воркера.
@@ -29,7 +29,7 @@ func File(dir string, buf *[]byte) ([]byte, uint64, error) {
 
 	// Расширяем буфер если нужно
 	if uint64(cap(*buf)) < fileSize {
-		*buf = make([]byte, grow.Up(uint64(cap(*buf)), fileSize, 2))
+		*buf = make([]byte, growUp(uint64(cap(*buf)), fileSize, 2))
 	}
 
 	// Читаем в пред-выделенный буфер
@@ -40,4 +40,18 @@ func File(dir string, buf *[]byte) ([]byte, uint64, error) {
 	}
 
 	return data[:n], fileSize, nil
+}
+
+// growUp возвращает емкость не меньше need, наращивая имеющуюся в increase.
+func growUp(capacity, need, increase uint64) uint64 {
+	if capacity == 0 || increase == 0 {
+		return need
+	}
+	if capacity > math.MaxUint64/increase {
+		return need // не можем безопасно умножить
+	}
+	if need <= capacity*increase {
+		return capacity * increase
+	}
+	return need
 }

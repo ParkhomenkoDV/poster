@@ -10,13 +10,13 @@ func TestParse(t *testing.T) {
 	tests := []struct {
 		name    string
 		args    []string
-		want    flags
+		want    Flags
 		wantErr bool
 	}{
 		{
 			name: "defaults",
 			args: nil,
-			want: flags{
+			want: Flags{
 				URL:     "http://localhost:8080/execute",
 				req:     "requests",
 				Log:     "",
@@ -34,11 +34,8 @@ func TestParse(t *testing.T) {
 				"-workers", "8",
 				"-valid",
 				"-indent",
-				"-json",
-				"-pb",
-				"-jsonl",
 			},
-			want: flags{
+			want: Flags{
 				URL:     "http://example.com/api",
 				req:     "/tmp/reqs",
 				Log:     "debug",
@@ -46,26 +43,22 @@ func TestParse(t *testing.T) {
 				Workers: 8,
 				Valid:   true,
 				Indent:  true,
-				JSON:    true,
-				PB:      true,
-				JSONL:   true,
 			},
 		},
 		{
 			name: "json format only",
 			args: []string{"-json"},
-			want: flags{
+			want: Flags{
 				URL:     "http://localhost:8080/execute",
 				req:     "requests",
 				Timeout: 5,
 				Workers: uint64(runtime.NumCPU()),
-				JSON:    true,
 			},
 		},
 		{
 			name: "zero timeout is parsed (validated later)",
 			args: []string{"-timeout", "0"},
-			want: flags{
+			want: Flags{
 				URL:     "http://localhost:8080/execute",
 				req:     "requests",
 				Timeout: 0,
@@ -129,16 +122,16 @@ func TestParse_ErrorWrapped(t *testing.T) {
 func TestNormalize(t *testing.T) {
 	tests := []struct {
 		name string
-		in   flags
-		want flags
+		in   Flags
+		want Flags
 	}{
-		{name: "empty req stays empty", in: flags{req: ""}, want: flags{req: ""}},
-		{name: "trailing slash stripped", in: flags{req: "requests/"}, want: flags{req: "requests"}},
-		{name: "dot slash to dot", in: flags{req: "./"}, want: flags{req: "."}},
-		{name: "dot preserved", in: flags{req: "."}, want: flags{req: "."}},
-		{name: "nested clean", in: flags{req: "a/b/../c/"}, want: flags{req: "a/c"}},
-		{name: "log lowercased", in: flags{Log: "INFO"}, want: flags{Log: "info"}},
-		{name: "log already lowercase", in: flags{Log: "warn"}, want: flags{Log: "warn"}},
+		{name: "empty req stays empty", in: Flags{req: ""}, want: Flags{req: ""}},
+		{name: "trailing slash stripped", in: Flags{req: "requests/"}, want: Flags{req: "requests"}},
+		{name: "dot slash to dot", in: Flags{req: "./"}, want: Flags{req: "."}},
+		{name: "dot preserved", in: Flags{req: "."}, want: Flags{req: "."}},
+		{name: "nested clean", in: Flags{req: "a/b/../c/"}, want: Flags{req: "a/c"}},
+		{name: "log lowercased", in: Flags{Log: "INFO"}, want: Flags{Log: "info"}},
+		{name: "log already lowercase", in: Flags{Log: "warn"}, want: Flags{Log: "warn"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

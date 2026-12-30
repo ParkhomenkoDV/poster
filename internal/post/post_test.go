@@ -12,8 +12,6 @@ import (
 	"poster/internal/client"
 	"poster/internal/config"
 	"poster/internal/consts"
-	"poster/internal/post/read"
-	"poster/internal/post/write"
 	"poster/internal/server"
 	"poster/internal/utils"
 
@@ -68,10 +66,7 @@ func TestPost(t *testing.T) {
 
 		httpClient := testClient(5 * time.Second)
 
-		results, err := Post(t.Context(), cfg, httpClient)
-		if err != nil {
-			t.Fatal(err)
-		}
+		results := Post(t.Context(), cfg, httpClient)
 		if len(results) != len(files) {
 			t.Fatalf("результатов %d, ожидалось %d", len(results), len(files))
 		}
@@ -110,10 +105,8 @@ func TestPost(t *testing.T) {
 
 		httpClient := testClient(5 * time.Second)
 
-		results, err := Post(t.Context(), cfg, httpClient)
-		if err != nil {
-			t.Fatal(err)
-		}
+		results := Post(t.Context(), cfg, httpClient)
+
 		if len(results) != 1 {
 			t.Fatalf("результатов %d, ожидалось 1", len(results))
 		}
@@ -132,11 +125,6 @@ func TestPost(t *testing.T) {
 		cfg := testConfig(t, "-url", srv.URL, "-req", dir, "-workers", "2")
 		cfg.Res = t.TempDir()
 
-		httpClient := testClient(5 * time.Second)
-
-		if _, err := Post(t.Context(), cfg, httpClient); err != nil {
-			t.Fatal(err)
-		}
 		entries, err := os.ReadDir(cfg.Res)
 		if err != nil {
 			t.Fatal(err)
@@ -158,10 +146,7 @@ func TestPost(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
-		results, err := Post(ctx, cfg, httpClient)
-		if err != nil {
-			t.Fatalf("Post вернула ошибку: %v", err)
-		}
+		results := Post(ctx, cfg, httpClient)
 		if len(results) >= len(files) {
 			t.Errorf("результатов %d из %d — отмена не сработала", len(results), len(files))
 		}
@@ -198,14 +183,8 @@ func TestWork(t *testing.T) {
 	stop := bar.Start(t.Context())
 	defer stop()
 
-	w := write.New(cfg.Res)
-	work(t.Context(), cfg, httpClient, bar, tasks, results, &w)
+	work(t.Context(), cfg, httpClient, bar, tasks, results)
 	close(results)
-	w.Flush(&write.Buffers{})
-
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
 
 	res := <-results
 	if res.Err != nil {
@@ -257,8 +236,7 @@ func TestWorkInvalidResponse(t *testing.T) {
 	stop := bar.Start(t.Context())
 	defer stop()
 
-	w := write.New(cfg.Res)
-	work(t.Context(), cfg, httpClient, bar, tasks, results, &w)
+	work(t.Context(), cfg, httpClient, bar, tasks, results)
 	close(results)
 
 	res := <-results
@@ -271,10 +249,7 @@ func TestWorkInvalidResponse(t *testing.T) {
 func TestPostEmptyDirs(t *testing.T) {
 	cfg := testConfig(t, "-req", t.TempDir(), "-workers", "1")
 
-	results, err := Post(t.Context(), cfg, testClient(5*time.Second))
-	if err != nil {
-		t.Fatal(err)
-	}
+	results := Post(t.Context(), cfg, testClient(5*time.Second))
 	if len(results) != 0 {
 		t.Errorf("результатов %d, ожидалось 0", len(results))
 	}
@@ -312,10 +287,7 @@ func benchmarkPost(b *testing.B, size int) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		results, err := Post(b.Context(), cfg, httpClient)
-		if err != nil {
-			b.Fatal(err)
-		}
+		results := Post(b.Context(), cfg, httpClient)
 		if len(results) != 8 {
 			b.Fatalf("результатов %d, ожидалось 8", len(results))
 		}
@@ -353,9 +325,6 @@ func BenchmarkWork(b *testing.B) {
 
 	httpClient := testClient(30 * time.Second)
 
-	buf := &write.Buffers{Read: make([]byte, 0, read.InitCapacity)}
-	w := write.New(cfg.Res)
-
 	b.ReportAllocs()
 	b.SetBytes(int64(len(body)))
 	b.ResetTimer()
@@ -366,16 +335,12 @@ func BenchmarkWork(b *testing.B) {
 		tasks <- path
 		close(tasks)
 
-		work(b.Context(), cfg, httpClient, progress.New(time.Hour, "", 50, 1, false, false, false), tasks, results, &w)
+		work(b.Context(), cfg, httpClient, progress.New(time.Hour, "", 50, 1, false, false, false), tasks, results)
 		close(results)
 
 		res := <-results
 		if res.Err != nil {
 			b.Fatal(res.Err)
 		}
-	}
-	w.Flush(buf)
-	if err := w.Close(); err != nil {
-		b.Fatal(err)
 	}
 }

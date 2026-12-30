@@ -22,20 +22,10 @@ var (
 	ErrReqType  = errors.New("req must be a directory or a .json file")
 )
 
-type Format uint8
-
-const (
-	FormatNone         = 0         // ответы не сохраняются.
-	FormatJSON  Format = 1 << iota // /<name>.json
-	FormatPB                       // /<name>.pb
-	FormatJSONL                    // /responses.jsonl
-)
-
 type Config struct {
 	Res  string   `doc:"Директория с ответами"`
 	Dirs []string `doc:"Список с путями до файлов"`
-	flags
-	Format Format
+	Flags
 }
 
 // Конструктор конфигурации.
@@ -65,10 +55,9 @@ func New(res string) (Config, error) {
 	}
 
 	return Config{
-		flags:  flags,
-		Dirs:   dirs,
-		Res:    resDir,
-		Format: getFormat(flags),
+		Flags: flags,
+		Dirs:  dirs,
+		Res:   resDir,
 	}, nil
 }
 
@@ -101,17 +90,4 @@ func getDirs(req string) ([]string, error) {
 	}
 
 	return dirs, nil
-}
-
-func getFormat(f flags) (form Format) {
-	if f.JSON {
-		form |= FormatJSON
-	}
-	if f.PB {
-		form |= FormatPB
-	}
-	if f.JSONL {
-		form |= FormatJSONL
-	}
-	return form
 }

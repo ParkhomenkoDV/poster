@@ -24,8 +24,6 @@ import (
 	"testing"
 	"time"
 
-	"poster/internal/post/write"
-	"poster/internal/proto"
 	"poster/internal/server"
 	"poster/internal/utils"
 )
@@ -190,78 +188,6 @@ func TestMainFormatJSON(t *testing.T) {
 	}
 }
 
-func TestMainFormatPB(t *testing.T) {
-	srv, _ := server.Status(200, `{"key":"value"}`)
-	t.Cleanup(srv.Close)
-
-	req, res := makeReqDir(t, 128, 1)
-
-	code, out := runMain(t, "-url", srv.URL, "-req", req, "-pb", "-workers", "1")
-
-	if code != exitOK {
-		t.Fatalf("код %d, ожидался 0: %s", code, truncate(out))
-	}
-
-	data, err := os.ReadFile(filepath.Join(res, "0.pb"))
-	if err != nil {
-		t.Fatalf("чтение 0.pb: %v", err)
-	}
-
-	var env proto.Response
-	if err := proto.Unmarshal(data, &env); err != nil {
-		t.Fatalf("разбор конверта: %v", err)
-	}
-	if env.Status != 200 || env.Name != "0.json" || string(env.Body) != `{"key":"value"}` {
-		t.Errorf("конверт %+v, ожидался status=200 name=0.json body=%q", env, `{"key":"value"}`)
-	}
-}
-
-func TestMainFormatJSONL(t *testing.T) {
-	srv, _ := server.Echo()
-	t.Cleanup(srv.Close)
-
-	req, res := makeReqDir(t, 128, 3)
-
-	code, out := runMain(t, "-url", srv.URL, "-req", req, "-jsonl", "-workers", "1")
-
-	if code != exitOK {
-		t.Fatalf("код %d, ожидался 0: %s", code, truncate(out))
-	}
-	if s := parseSummary(t, out); s.success != 3 {
-		t.Errorf("итог %+v: ожидалось 3 успеха", s)
-	}
-
-	lines := strings.Split(strings.TrimRight(readFile(t, filepath.Join(res, write.JSONLFile)), "\n"), "\n")
-	if len(lines) != 3 {
-		t.Fatalf("в %s %d строк, ожидалось 3", write.JSONLFile, len(lines))
-	}
-
-	for i, line := range lines {
-		var rec struct {
-			Name   string          `json:"name"`
-			Body   json.RawMessage `json:"body"`
-			Status int             `json:"status"`
-		}
-		if err := json.Unmarshal([]byte(line), &rec); err != nil {
-			t.Fatalf("строка %d: разбор %q: %v", i, truncate(line), err)
-		}
-		if rec.Name != fmt.Sprintf("%d.json", i) || rec.Status != 200 {
-			t.Errorf("строка %d: %+v, ожидался name=%d.json status=200", i, rec, i)
-		}
-		if !json.Valid(rec.Body) {
-			t.Errorf("строка %d: тело не JSON: %s", i, truncate(string(rec.Body)))
-		}
-	}
-
-	entries, err := os.ReadDir(res)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 1 {
-		t.Errorf("в каталоге ответов %d файлов, ожидался только %s", len(entries), write.JSONLFile)
-	}
-}
-
 // TestMainFormatCombined фиксирует: форматы разрешены вместе и пишут в один
 // каталог ответов без взаимного вмешательства.
 func TestMainFormatCombined(t *testing.T) {
@@ -276,10 +202,8 @@ func TestMainFormatCombined(t *testing.T) {
 		t.Fatalf("код %d, ожидался 0: %s", code, truncate(out))
 	}
 
-	for _, name := range []string{"0.json", "0.pb", write.JSONLFile} {
-		if _, err := os.Stat(filepath.Join(res, name)); err != nil {
-			t.Errorf("нет файла %s: %v", name, err)
-		}
+	if _, err := os.Stat(filepath.Join(res, "0.json")); err != nil {
+		t.Errorf("нет файла %s: %v", "0.json", err)
 	}
 }
 

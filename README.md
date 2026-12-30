@@ -10,7 +10,6 @@
 - Прогресс-бар с отображением скорости и ETA.
 - Гибкое логирование (JSON-формат, уровни, вывод в файл или stdout).
 - Форматирование ответов (`-indent`) опционально.
-- Сохранение ответов в json (`-json`) / protobuf-конверт (`-pb`)
 - Graceful shutdown по сигналам SIGINT/SIGTERM.
 - Полный набор тестов и бенчмарков.
 
@@ -34,9 +33,6 @@ go run poster.go [-url <URL>] [-req <dir>] [-valid] [-indent] [-json] [-pb] [-js
 `req`       | Директория с JSON-файлами запросов или один .json-файл | `./requests`
 `valid`     | Проверка валидности JSON ответа         | `false`
 `indent`    | Форматирование ответа                   | `false`
-`json`      | Формат сохранения ответа в .json        | `false`
-`pb`        | Формат сохранения ответа в .pb          | `false`
-`jsonl`     | Формат сохранения ответа в .jsonl       | `false`
 `timeout`   | Таймаут HTTP-запросов (секунды)         | `5`
 `workers`   | Количество параллельных воркеров        | `runtime.NumCPU()`
 `log`       | Уровень логирования (`""`, `debug`, `info`, `warn`, `error`) | `""` (не логировать)
@@ -61,8 +57,6 @@ poster/
 │   ├── consts/
 │   │   └── consts.go      # Константы
 │   ├── post/
-|   │   ├── grow/
-|   │   │   └── grow.go    # Управление размером буффера
 |   │   ├── read/
 |   │   │   └── read.go    # Чтение запроса
 |   │   ├── send/
@@ -70,9 +64,6 @@ poster/
 |   │   ├── write/
 |   │   │   └── write.go   # Запись ответа
 │   │   └── post.go        # Конвеер для отправки запросов
-│   ├── proto/
-│   │   |── envelope.go    # Кодирование
-│   │   └── response.proto # Protobuf
 │   ├── server/
 │   │   └── server.go      # Тест-сервер
 │   ├── utils/

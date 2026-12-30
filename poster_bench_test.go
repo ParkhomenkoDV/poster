@@ -4,6 +4,7 @@ package main
 // при каждом из форматов записи ответов.
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,9 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"poster/internal/config"
 	"poster/internal/consts"
-	"poster/internal/post/write"
 	"poster/internal/server"
 	"poster/internal/utils"
 )
@@ -26,13 +25,6 @@ type format struct {
 	suffix string
 	flag   string
 	ext    string
-	mask   config.Format
-}
-
-var formats = []format{
-	{suffix: "json", flag: "-json", mask: config.FormatJSON, ext: ".json"},
-	{suffix: "pb", flag: "-pb", mask: config.FormatPB, ext: ".pb"},
-	{suffix: "jsonl", flag: "-jsonl", mask: config.FormatJSONL, ext: ".jsonl"},
 }
 
 // counts — числа заявок в прогоне.
@@ -67,11 +59,11 @@ func BenchmarkRun(b *testing.B) {
 		}
 
 		for _, w := range workers {
-			for _, f := range formats {
-				b.Run(strconv.Itoa(count)+"/"+strconv.Itoa(w)+"/"+f.suffix, func(b *testing.B) {
-					run(b, bin, srv.URL, dir, f, count, w)
-				})
-			}
+
+			b.Run(fmt.Sprintf("json:%d/workers%d", count, w), func(b *testing.B) {
+				run(b, bin, srv.URL, dir, format{suffix: "json", flag: "-json", ext: ".json"}, count, w)
+			})
+
 		}
 	}
 }
@@ -118,18 +110,6 @@ func check(b *testing.B, out, res string, f format, count int) {
 	processed := afterNumber(out, "Обработано")
 	if processed != count {
 		b.Fatalf("обработано %d заявок, ожидалось %d: %s", processed, count, truncate(out))
-	}
-
-	if f.mask == config.FormatJSONL {
-		// Все ответы складываются в один общий файл.
-		info, err := os.Stat(filepath.Join(res, write.JSONLFile))
-		if err != nil {
-			b.Fatalf("общий файл: %v", err)
-		}
-		if info.Size() == 0 {
-			b.Fatalf("общий файл %s пуст", write.JSONLFile)
-		}
-		return
 	}
 
 	entries, err := os.ReadDir(res)

@@ -3,14 +3,9 @@ package write
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
-	"strings"
-
 	"poster/internal/config"
-	"poster/internal/post/grow"
-	"poster/internal/proto"
 )
 
 // Buffers — рабочий набор одного воркера: переиспользуется между файлами прогона.
@@ -40,42 +35,22 @@ type Buffers struct {
 // Общий .jsonl ошибкой не оборачивает: он пишется отдельной горутиной, и её сбой
 // возвращается вызывающему Post как ошибка всего прогона, а не одного файла.
 func Write(
-	modes config.Format,
-	indent bool,
-	jsonl *Writer,
+	cfg config.Config,
 	fileName string,
 	statusCode int,
 	body []byte,
 	buf *Buffers,
 ) error {
-	var errs []error
-
-	// Тело форматируется один раз на оба файловых режима: -json и -pb при -indent пишут
-	// одни и те же байты. В jsonl форматирование не идёт — строка обязана остаться
-	// одной, поэтому там используется исходное тело.
-	if modes&(config.FormatJSON|config.FormatPB) != 0 {
-		fileBody := body
-		if indent {
-			fileBody = indentBody(body, buf)
-		}
-
-		if modes&config.FormatJSON != 0 {
-			if err := os.WriteFile(filepath.Join(jsonl.Dir, fileName), fileBody, 0o644); err != nil {
-				errs = append(errs, err)
-			}
-		}
-		if modes&config.FormatPB != 0 {
-			if err := pb(jsonl.Dir, fileName, statusCode, fileBody, buf); err != nil {
-				errs = append(errs, err)
-			}
-		}
+	fileBody := body
+	if cfg.Indent {
+		fileBody = indentBody(body, buf)
 	}
 
-	if modes&config.FormatJSONL != 0 {
-		jsonl.append(buf, fileName, statusCode, body)
+	if err := os.WriteFile(filepath.Join(cfg.Res, fileName), fileBody, 0o644); err != nil {
+		return err
 	}
 
-	return errors.Join(errs...)
+	return nil
 }
 
 // indentBody форматирует тело переиспользуемым буфером воркера. Не-JSON возвращается
@@ -87,20 +62,4 @@ func indentBody(body []byte, buf *Buffers) []byte {
 	}
 
 	return buf.indent.Bytes()
-}
-
-// pb упаковывает ответ в protobuf-конверт и пишет его в dir вместо .json в .pb.
-//
-// Тело передаётся уже приведённым к виду файловых режимов.
-func pb(dir, fileName string, statusCode int, body []byte, buf *Buffers) error {
-	envelope := proto.Response{Status: int32(statusCode), Name: fileName, Body: body}
-
-	size := uint64(proto.Size(&envelope))
-	if uint64(cap(buf.Encode)) < size {
-		buf.Encode = make([]byte, 0, grow.Up(uint64(cap(buf.Encode)), size, 2))
-	}
-	buf.Encode = proto.MarshalAppend(buf.Encode[:0], &envelope)
-
-	name := strings.TrimSuffix(fileName, ".json") + ".pb"
-	return os.WriteFile(filepath.Join(dir, name), buf.Encode, 0o644)
 }
