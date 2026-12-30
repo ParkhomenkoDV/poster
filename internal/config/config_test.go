@@ -21,9 +21,9 @@ func TestValidate(t *testing.T) {
 	}
 
 	tests := []struct {
-		name    string
-		mutate  func(*flags)
 		wantErr error
+		mutate  func(*flags)
+		name    string
 	}{
 		{name: "valid", mutate: func(c *flags) {}},
 		{name: "empty req", mutate: func(c *flags) { c.req = "" }, wantErr: ErrEmptyReq},
@@ -173,11 +173,11 @@ func TestNew(t *testing.T) {
 	}
 
 	tests := []struct {
+		wantErr  error
 		name     string
 		res      string
 		args     []string
-		wantErr  error
-		wantDirs int // >0 — проверяем длину Dirs
+		wantDirs int
 		wantFmt  Format
 	}{
 		{

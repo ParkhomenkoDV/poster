@@ -25,13 +25,12 @@ const (
 //
 // Порядок строк в файле — порядок готовности блоков, он же порядок готовности файлов.
 type Writer struct {
-	Dir string // каталог ответов: в него же пишутся .json и .pb — см. save
-
-	chunks chan *bytes.Buffer // блоки, отданные писателю
-	free   chan *bytes.Buffer // освободившиеся блоки
-	done   chan struct{}      // писатель закрывает его после закрытия файла
-	err    error              // первая ошибка писателя; значима после закрытия done
-	closed bool               // ставит только close(); после start каналы не меняются
+	err    error
+	chunks chan *bytes.Buffer
+	free   chan *bytes.Buffer
+	done   chan struct{}
+	Dir    string
+	closed bool
 }
 
 func New(dir string) Writer {

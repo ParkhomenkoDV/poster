@@ -103,8 +103,8 @@ func TestRequestErrors(t *testing.T) {
 
 	t.Run("статусы вне 2xx ошибочны", func(t *testing.T) {
 		tests := []struct {
-			status int
 			name   string
+			status int
 		}{
 			{status: http.StatusMultipleChoices, name: "300 не перенаправляется"},
 			{status: http.StatusBadRequest, name: "400"},

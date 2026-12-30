@@ -10,7 +10,7 @@
 - Прогресс-бар с отображением скорости и ETA.
 - Гибкое логирование (JSON-формат, уровни, вывод в файл или stdout).
 - Форматирование ответов (`-indent`) опционально.
-- Сохранение ответов в json (`-format=json`) / protobuf-конверт (`-format=pb`)
+- Сохранение ответов в json (`-json`) / protobuf-конверт (`-pb`)
 - Graceful shutdown по сигналам SIGINT/SIGTERM.
 - Полный набор тестов и бенчмарков.
 
@@ -25,17 +25,19 @@
 2. Запустить Poster командой:
  
 ```bash
-go run poster.go [-url <URL>] [-req <dir>] [-indent] [-format FMT] [-timeout N] [-workers N] [-log S]
+go run poster.go [-url <URL>] [-req <dir>] [-valid] [-indent] [-json] [-pb] [-jsonl] [-timeout N] [-workers N] [-log S]
 ```
 
 Флаг        | Описание                                | По умолчанию
 ------------|-----------------------------------------|------------------------------
 `url`       | URL сервера для отправки запросов       | `http://localhost:8080/execute`
-`req`       | Директория с JSON-файлами запросов      | `./requests`
+`req`       | Директория с JSON-файлами запросов или один .json-файл | `./requests`
+`valid`     | Проверка валидности JSON ответа         | `false`
 `indent`    | Форматирование ответа                   | `false`
 `json`      | Формат сохранения ответа в .json        | `false`
 `pb`        | Формат сохранения ответа в .pb          | `false`
-`timeout`   | Таймаут HTTP-запросов (секунды)         | `10`
+`jsonl`     | Формат сохранения ответа в .jsonl       | `false`
+`timeout`   | Таймаут HTTP-запросов (секунды)         | `5`
 `workers`   | Количество параллельных воркеров        | `runtime.NumCPU()`
 `log`       | Уровень логирования (`""`, `debug`, `info`, `warn`, `error`) | `""` (не логировать)
 

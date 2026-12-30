@@ -9,10 +9,10 @@ import (
 
 func TestNew(t *testing.T) {
 	tests := []struct {
-		name        string
-		transport   *http.Transport
-		timeout     time.Duration
 		wantErr     error
+		transport   *http.Transport
+		name        string
+		timeout     time.Duration
 		wantTimeout time.Duration
 	}{
 		{

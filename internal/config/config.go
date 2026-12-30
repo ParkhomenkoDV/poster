@@ -32,10 +32,10 @@ const (
 )
 
 type Config struct {
-	Dirs   []string `doc:"Список с путями до файлов"`
-	Res    string   `doc:"Директория с ответами"`
-	Format Format
+	Res  string   `doc:"Директория с ответами"`
+	Dirs []string `doc:"Список с путями до файлов"`
 	flags
+	Format Format
 }
 
 // Конструктор конфигурации.

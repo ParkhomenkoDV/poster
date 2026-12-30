@@ -21,11 +21,11 @@ import (
 // Исключение — chunk: после передачи писателю (см. append, flush) блок воркеру больше
 // не принадлежит, следующий берётся из пула стока.
 type Buffers struct {
-	Read   []byte        // тело запроса с диска
-	Body   bytes.Buffer  // тело ответа от сервера
-	indent bytes.Buffer  // тело, отформатированное по -indent
-	Encode []byte        // pb-конверт
-	chunk  *bytes.Buffer // незакрытый блок общего .jsonl
+	chunk  *bytes.Buffer
+	Read   []byte
+	Encode []byte
+	Body   bytes.Buffer
+	indent bytes.Buffer
 }
 
 // Write пишет тело ответа fileName во все включённые режимы.

@@ -164,6 +164,10 @@ func work(
 		}
 		bar.Add(1)
 
-		resultChan <- res
+		select {
+		case resultChan <- res:
+		case <-ctx.Done():
+			return
+		}
 	}
 }

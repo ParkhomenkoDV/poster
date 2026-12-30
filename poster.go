@@ -76,8 +76,9 @@ func main() {
 	if err := os.MkdirAll(cfg.Res, 0755); err != nil {
 		lgr.LogAttrs(ctx, slog.LevelError, "Ошибка создания директории для ответов",
 			slog.String("directory", cfg.Res),
-			slog.Any("error", err.Error()),
+			slog.String("error", err.Error()),
 		)
+		os.Exit(exitError)
 	}
 
 	if len(cfg.Dirs) == 0 {
@@ -89,25 +90,24 @@ func main() {
 		slog.Uint64("workers", cfg.Workers),
 	)
 
-	client, err := client.New(
-		&http.Transport{
-			MaxIdleConns:        int(cfg.Workers), // Максимальное общее количество "бездействующих" (idle) соединений в пуле ко всем хостам.
-			MaxIdleConnsPerHost: int(cfg.Workers), // Максимальное количество idle-соединений к одному конкретному хосту.
-			MaxConnsPerHost:     int(cfg.Workers), // Максимальное общее количество соединений к одному хосту (idle + active).
+	transport := &http.Transport{
+		MaxIdleConns:        int(cfg.Workers), // Максимальное общее количество "бездействующих" (idle) соединений в пуле ко всем хостам.
+		MaxIdleConnsPerHost: int(cfg.Workers), // Максимальное количество idle-соединений к одному конкретному хосту.
+		MaxConnsPerHost:     int(cfg.Workers), // Максимальное общее количество соединений к одному хосту (idle + active).
 
-			WriteBufferSize: 64 * consts.KB,
-			ReadBufferSize:  64 * consts.KB,
+		WriteBufferSize: 64 * consts.KB,
+		ReadBufferSize:  64 * consts.KB,
 
-			IdleConnTimeout:       90 * time.Second,
-			ResponseHeaderTimeout: 30 * time.Second,
-			TLSHandshakeTimeout:   10 * time.Second,
-		},
-		time.Duration(cfg.Timeout)*time.Second,
-	)
+		IdleConnTimeout:       90 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+	}
+	client, err := client.New(transport, time.Duration(cfg.Timeout)*time.Second)
 	if err != nil {
-		lgr.LogAttrs(ctx, slog.LevelError, "Ошибка создания HTTP-клиента", slog.Any("error", err.Error()))
+		lgr.LogAttrs(ctx, slog.LevelError, "Ошибка создания HTTP-клиента", slog.String("error", err.Error()))
 		os.Exit(exitError)
 	}
+	defer transport.CloseIdleConnections()
 
 	// Запускаем обработку
 	start := time.Now()
@@ -117,7 +117,7 @@ func main() {
 	if err != nil {
 		lgr.LogAttrs(ctx, slog.LevelError, "Ошиюка записи ответов",
 			slog.String("directiry", cfg.Res),
-			slog.Any("error", err.Error()),
+			slog.String("error", err.Error()),
 		)
 	}
 
@@ -128,7 +128,7 @@ func main() {
 			errorCount++
 			lgr.LogAttrs(ctx, slog.LevelError, "❌",
 				slog.String("filename", result.FileName),
-				slog.Any("error", result.Err),
+				slog.String("error", result.Err.Error()),
 			)
 		} else {
 			successCount++
@@ -141,7 +141,7 @@ func main() {
 	}
 
 	fmt.Println()
-	fmt.Printf("📊 ИТОГО: Успешно %d | Ошибок %d | Всего %d\n", successCount, errorCount, len(results))
+	fmt.Printf("📊 ИТОГО: Успешно %d | Ошибок %d | Обработано %d из %d\n", successCount, errorCount, len(results), len(cfg.Dirs))
 	fmt.Printf("⏱️ Общее время: %v\n", totalDuration.Round(time.Millisecond))
 	fmt.Printf("⚡ Скорость: %.2f файлов/сек\n", float64(len(results))/totalDuration.Seconds())
 	if ctx.Err() != nil {
