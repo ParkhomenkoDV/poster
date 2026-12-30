@@ -1,4 +1,4 @@
-# github.com/ParkhomenkoDV/Go v1.2.2
+# github.com/ParkhomenkoDV/Go v1.2.3
 ## explicit; go 1.25
 github.com/ParkhomenkoDV/Go/pkg/logger
 github.com/ParkhomenkoDV/Go/pkg/progress

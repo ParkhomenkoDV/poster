@@ -2,4 +2,4 @@ module poster
 
 go 1.25
 
-require github.com/ParkhomenkoDV/Go v1.2.2
+require github.com/ParkhomenkoDV/Go v1.2.3
