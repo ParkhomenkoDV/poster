@@ -24,9 +24,11 @@ func BenchmarkFile(b *testing.B) {
 	dir := b.TempDir()
 	paths := make(map[string]string, len(sizes))
 	for _, s := range sizes {
-		if path, err := utils.MakeFileInDir(dir, s.name+".json", s.size); err != nil {
-			paths[s.name] = path
+		path, err := utils.MakeFileInDir(dir, s.name+".json", s.size)
+		if err != nil {
+			b.Fatal(err)
 		}
+		paths[s.name] = path
 	}
 
 	b.Run("reused-buffer", func(b *testing.B) {

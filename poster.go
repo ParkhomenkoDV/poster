@@ -111,7 +111,7 @@ func main() {
 
 	// Запускаем обработку
 	start := time.Now()
-	results, err := post.Pipeline(ctx, cfg, client)
+	results, err := post.Post(ctx, cfg, client)
 	totalDuration := time.Since(start)
 
 	if err != nil {

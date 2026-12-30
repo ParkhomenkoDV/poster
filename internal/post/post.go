@@ -37,11 +37,11 @@ type result struct {
 	StatusCode   int           `doc:"HTTP статус код"`
 }
 
-// Pipeline раздаёт файлы воркерам и возвращает результат по каждому обработанному файлу.
+// Post раздаёт файлы воркерам и возвращает результат по каждому обработанному файлу.
 //
 // Порядок результатов не определён.
 // Файлы, до которых не дошла очередь из-за отмены ctx, результата не получают.
-func Pipeline(ctx context.Context, cfg config.Config, client *http.Client) ([]result, error) {
+func Post(ctx context.Context, cfg config.Config, client *http.Client) ([]result, error) {
 	workers := min(cfg.Workers, uint64(len(cfg.Dirs)))
 	queue := workers * queueDepth
 
