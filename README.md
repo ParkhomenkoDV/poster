@@ -46,7 +46,7 @@ go run poster.go [-url <URL>] [-req <dir>] [-valid] [-indent] [-json] [-pb] [-js
 ## Build
 
 ```bash
-go build -o poster poster.go
+go build -o=poster poster.go
 ./poster
 ```
 
@@ -54,13 +54,29 @@ go build -o poster poster.go
 ```
 poster/
 ├── internal/
+│   ├── client/
+│   │   └── client.go      # Клиент
 │   ├── config/
 │   │   └── config.go      # Конфигурация программы
-│   ├── logger/
-│   │   └── logger.go      # Логгер
+│   ├── consts/
+│   │   └── consts.go      # Константы
+│   ├── post/
+|   │   ├── grow/
+|   │   │   └── grow.go    # Управление размером буффера
+|   │   ├── read/
+|   │   │   └── read.go    # Чтение запроса
+|   │   ├── send/
+|   │   │   └── send.go    # Отправка запроса
+|   │   ├── write/
+|   │   │   └── write.go   # Запись ответа
+│   │   └── post.go        # Конвеер для отправки запросов
 │   ├── proto/
 │   │   |── envelope.go    # Кодирование
 │   │   └── response.proto # Protobuf
+│   ├── server/
+│   │   └── server.go      # Тест-сервер
+│   ├── utils/
+│   │   └── utils.go       # Инструменты
 ├── requests/              # Директория с запросами
 │   ├── 1.json
 │   ├── 2.json
@@ -100,7 +116,9 @@ requests/*.json
             сбор статистики
                   |
                   v
-            responses/*.json | .pb
+            responses/*.json
+            responses/*.pb
+            responses/responses.jsonl
 ```
 Каждый воркер читает файл, отправляет запрос, сохраняет ответ. Используется общий пул соединений HTTP.
 
