@@ -166,8 +166,9 @@ func TestAppendJSONLine(t *testing.T) {
 // TestWriteJSONString проверяет экранирование: невалидный UTF-8 заменяется на \ufffd,
 // а управляющие символы — юникод-эскейпом.
 func TestWriteJSONString(t *testing.T) {
-	// Ожидаемый юникод-эскейп собирается программно: литерал файла
-	// не должен содержать настоящих управляющих байтов.
+	// Ожидаемые эскейпы собираются программно:
+	// литерал файла не должен содержать настоящих управляющих байтов.
+	// writeJSONString пишет JSON с обрамляющими кавычками.
 	controlEscapes := "\\u0001" + "\\u001f"
 
 	tests := []struct {
@@ -175,10 +176,10 @@ func TestWriteJSONString(t *testing.T) {
 		in   string
 		want string
 	}{
-		{name: "обычная строка", in: `plain "quote"`, want: `plain \"quote\"`},
-		{name: "невалидный UTF-8", in: "\xff\xfe", want: `\ufffd\ufffd`},
-		{name: "control chars", in: "\x01\x1f", want: controlEscapes},
-		{name: "переносы и табуляция", in: "\n\r\t", want: `\n\r\t`},
+		{name: "обычная строка", in: `plain "quote"`, want: "\"plain \\\"quote\\\"\""},
+		{name: "невалидный UTF-8", in: "\xff\xfe", want: "\"\\ufffd\\ufffd\""},
+		{name: "control chars", in: "\x01\x1f", want: "\"" + controlEscapes + "\""},
+		{name: "переносы и табуляция", in: "\n\r\t", want: "\"\\n\\r\\t\""},
 	}
 
 	for _, test := range tests {
@@ -186,7 +187,7 @@ func TestWriteJSONString(t *testing.T) {
 			dst := &bytes.Buffer{}
 			writeJSONString(dst, test.in)
 			if dst.String() != test.want {
-				t.Errorf("= %q, ожидалось %q", dst.String(), test.want)
+				t.Errorf("= %q, want %q", dst.String(), test.want)
 			}
 		})
 	}
