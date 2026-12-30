@@ -111,15 +111,51 @@ goos: darwin
 goarch: arm64
 pkg: poster
 cpu: Apple M4
-BenchmarkRun/1/json-10               223           4747768 ns/op           0.86 MB/s       28508 B/op        125 allocs/op
-BenchmarkRun/1/pb-10                 302           3956495 ns/op           1.04 MB/s       28469 B/op        124 allocs/op
-BenchmarkRun/1/jsonl-10              298           3960297 ns/op           1.03 MB/s       27328 B/op        118 allocs/op
-BenchmarkRun/1000/json-10             21          86289435 ns/op          47.47 MB/s    13248572 B/op      41340 allocs/op
-BenchmarkRun/1000/pb-10               13          87546984 ns/op          46.79 MB/s    13243226 B/op      41423 allocs/op
-BenchmarkRun/1000/jsonl-10            27          40541833 ns/op         101.03 MB/s    13065775 B/op      37475 allocs/op
-BenchmarkRun/10000/json-10             2         746931500 ns/op          54.84 MB/s    132038804 B/op    402528 allocs/op
-BenchmarkRun/10000/pb-10               2         908463146 ns/op          45.09 MB/s    132374976 B/op    412551 allocs/op
-BenchmarkRun/10000/jsonl-10            2         510957625 ns/op          80.16 MB/s    130531952 B/op    382499 allocs/op
+BenchmarkRun/1/1/json-10                     236           4673653 ns/op           0.88 MB/s       28698 B/op        125 allocs/op
+BenchmarkRun/1/1/pb-10                       298           3971643 ns/op           1.03 MB/s       28237 B/op        124 allocs/op
+BenchmarkRun/1/1/jsonl-10                    296           3990327 ns/op           1.03 MB/s       27211 B/op        118 allocs/op
+BenchmarkRun/1/16/json-10                    298           3984373 ns/op           1.03 MB/s       28232 B/op        124 allocs/op
+BenchmarkRun/1/16/pb-10                      296           3981308 ns/op           1.03 MB/s       28319 B/op        124 allocs/op
+BenchmarkRun/1/16/jsonl-10                   296           3989739 ns/op           1.03 MB/s       27167 B/op        118 allocs/op
+BenchmarkRun/1/32/json-10                    292           3993003 ns/op           1.03 MB/s       28125 B/op        124 allocs/op
+BenchmarkRun/1/32/pb-10                      298           3989521 ns/op           1.03 MB/s       28125 B/op        124 allocs/op
+BenchmarkRun/1/32/jsonl-10                   298           3970562 ns/op           1.03 MB/s       27262 B/op        118 allocs/op
+BenchmarkRun/1/64/json-10                    296           3980058 ns/op           1.03 MB/s       28239 B/op        124 allocs/op
+BenchmarkRun/1/64/pb-10                      297           3997893 ns/op           1.02 MB/s       28394 B/op        124 allocs/op
+BenchmarkRun/1/64/jsonl-10                   296           4013495 ns/op           1.02 MB/s       27424 B/op        118 allocs/op
+BenchmarkRun/1/128/json-10                   296           4002516 ns/op           1.02 MB/s       28478 B/op        125 allocs/op
+BenchmarkRun/1/128/pb-10                     295           3996639 ns/op           1.02 MB/s       28195 B/op        125 allocs/op
+BenchmarkRun/1/128/jsonl-10                  292           4015542 ns/op           1.02 MB/s       27152 B/op        119 allocs/op
+BenchmarkRun/1000/1/json-10                    7         160824393 ns/op          25.47 MB/s    13131190 B/op      40970 allocs/op
+BenchmarkRun/1000/1/pb-10                      7         161131464 ns/op          25.42 MB/s    13124043 B/op      41247 allocs/op
+BenchmarkRun/1000/1/jsonl-10                  10         105973383 ns/op          38.65 MB/s    12966806 B/op      37432 allocs/op
+BenchmarkRun/1000/16/json-10                  14         110002735 ns/op          37.24 MB/s    13252556 B/op      41684 allocs/op
+BenchmarkRun/1000/16/pb-10                     9         113258491 ns/op          36.17 MB/s    13325585 B/op      41881 allocs/op
+BenchmarkRun/1000/16/jsonl-10                 34          32405667 ns/op         126.40 MB/s    13009066 B/op      37803 allocs/op
+BenchmarkRun/1000/32/json-10                  13         111685250 ns/op          36.67 MB/s    13348069 B/op      42104 allocs/op
+BenchmarkRun/1000/32/pb-10                     9         117695861 ns/op          34.80 MB/s    13431420 B/op      42344 allocs/op
+BenchmarkRun/1000/32/jsonl-10                 33          34482636 ns/op         118.78 MB/s    13252469 B/op      38414 allocs/op
+BenchmarkRun/1000/64/json-10                  13         115401587 ns/op          35.49 MB/s    13736529 B/op      43149 allocs/op
+BenchmarkRun/1000/64/pb-10                     9         115691426 ns/op          35.40 MB/s    13683148 B/op      43277 allocs/op
+BenchmarkRun/1000/64/jsonl-10                 31          35841497 ns/op         114.28 MB/s    13546682 B/op      39427 allocs/op
+BenchmarkRun/1000/128/json-10                 12         124308260 ns/op          32.95 MB/s    14018415 B/op      44584 allocs/op
+BenchmarkRun/1000/128/pb-10                    9         122744764 ns/op          33.37 MB/s    14088335 B/op      44797 allocs/op
+BenchmarkRun/1000/128/jsonl-10                30          39401582 ns/op         103.96 MB/s    13806364 B/op      40725 allocs/op
+BenchmarkRun/10000/1/json-10                   1        1364915708 ns/op          30.01 MB/s    130840736 B/op    391444 allocs/op
+BenchmarkRun/10000/1/pb-10                     1        1648189083 ns/op          24.85 MB/s    131821200 B/op    411759 allocs/op
+BenchmarkRun/10000/1/jsonl-10                  1        1284828333 ns/op          31.88 MB/s    130185080 B/op    391704 allocs/op
+BenchmarkRun/10000/16/json-10                  2         955801270 ns/op          42.85 MB/s    133542412 B/op    404889 allocs/op
+BenchmarkRun/10000/16/pb-10                    1        1138529875 ns/op          35.98 MB/s    133080376 B/op    414505 allocs/op
+BenchmarkRun/10000/16/jsonl-10                 3         362059139 ns/op         113.13 MB/s    130293778 B/op    380817 allocs/op
+BenchmarkRun/10000/32/json-10                  2         958638521 ns/op          42.73 MB/s    133867864 B/op    406314 allocs/op
+BenchmarkRun/10000/32/pb-10                    1        1153690791 ns/op          35.50 MB/s    134203816 B/op    416399 allocs/op
+BenchmarkRun/10000/32/jsonl-10                 3         365086000 ns/op         112.19 MB/s    131828858 B/op    383204 allocs/op
+BenchmarkRun/10000/64/json-10                  2         961079958 ns/op          42.62 MB/s    135928704 B/op    409086 allocs/op
+BenchmarkRun/10000/64/pb-10                    1        1155643208 ns/op          35.44 MB/s    137111480 B/op    419388 allocs/op
+BenchmarkRun/10000/64/jsonl-10                 3         361568014 ns/op         113.28 MB/s    134418386 B/op    387425 allocs/op
+BenchmarkRun/10000/128/json-10                 2         965544250 ns/op          42.42 MB/s    135496788 B/op    409833 allocs/op
+BenchmarkRun/10000/128/pb-10                   1        1158600333 ns/op          35.35 MB/s    136050936 B/op    420941 allocs/op
+BenchmarkRun/10000/128/jsonl-10                3         364788542 ns/op         112.28 MB/s    132816040 B/op    386327 allocs/op
 ```
 ```
 goos: darwin
