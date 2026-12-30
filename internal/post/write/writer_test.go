@@ -30,7 +30,7 @@ func TestWriterLifecycle(t *testing.T) {
 		t.Errorf("повторный Close вернул %v", err)
 	}
 
-	got, err := os.ReadFile(filepath.Join(dir, "responses.jsonl"))
+	got, err := os.ReadFile(filepath.Join(dir, JSONLFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestWriterNoChunks(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "responses.jsonl")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, JSONLFile)); !os.IsNotExist(err) {
 		t.Errorf("файл создан без блоков: %v", err)
 	}
 
@@ -78,7 +78,7 @@ func TestWriterThreshold(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := os.ReadFile(filepath.Join(dir, "responses.jsonl"))
+	got, err := os.ReadFile(filepath.Join(dir, JSONLFile))
 	if err != nil {
 		t.Fatal(err)
 	}

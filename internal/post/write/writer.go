@@ -15,6 +15,7 @@ const (
 	// jsonlChunkSize — порог передачи блока единственному писателю: строки общего файла
 	// копятся в блоке этого размера и уходят одним обращением к диску.
 	jsonlChunkSize = 64 * consts.KB
+	JSONLFile      = "responses.jsonl"
 )
 
 // Writer — общий файл ответов: одна строка JSON на ответ, пишут все воркеры.
@@ -65,12 +66,12 @@ func (s *Writer) write() {
 	for chunk := range s.chunks {
 		if file == nil && s.err == nil && chunk.Len() > 0 {
 			opened, err := os.OpenFile(
-				filepath.Join(s.Dir, "responses.jsonl"),
+				filepath.Join(s.Dir, JSONLFile),
 				os.O_CREATE|os.O_TRUNC|os.O_WRONLY,
 				0o644,
 			)
 			if err != nil {
-				s.err = fmt.Errorf("открытие %s: %w", "responses.jsonl", err)
+				s.err = fmt.Errorf("открытие %s: %w", JSONLFile, err)
 			}
 			file = opened
 		}
@@ -78,10 +79,10 @@ func (s *Writer) write() {
 		if file != nil {
 			if _, writeErr := file.Write(chunk.Bytes()); writeErr != nil {
 				if s.err == nil {
-					s.err = fmt.Errorf("запись %s: %w", "responses.jsonl", writeErr)
+					s.err = fmt.Errorf("запись %s: %w", JSONLFile, writeErr)
 				}
 				if closeErr := file.Close(); closeErr != nil && s.err == nil {
-					s.err = fmt.Errorf("закрытие %s: %w", "responses.jsonl", closeErr)
+					s.err = fmt.Errorf("закрытие %s: %w", JSONLFile, closeErr)
 				}
 
 				file = nil
@@ -97,7 +98,7 @@ func (s *Writer) write() {
 	}
 
 	if closeErr := file.Close(); closeErr != nil && s.err == nil {
-		s.err = fmt.Errorf("закрытие %s: %w", "responses.jsonl", closeErr)
+		s.err = fmt.Errorf("закрытие %s: %w", JSONLFile, closeErr)
 	}
 }
 

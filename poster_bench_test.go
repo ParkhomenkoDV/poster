@@ -15,16 +15,13 @@ import (
 
 	"poster/internal/config"
 	"poster/internal/consts"
+	"poster/internal/post/write"
 	"poster/internal/server"
 	"poster/internal/utils"
 )
 
 const (
-	reqName   = "requests"        // каталог заявок во временном каталоге прогона
-	resName   = "responses"       // каталог ответов: бинарник создаёт его соседним с заявками
-	binName   = "poster-bench"    // имя собранного бинарника
-	workers   = 4                 // фиксировано: при разном -workers прогоны несопоставимы
-	jsonlName = "responses.jsonl" // общий файл формата -jsonl
+	workers = 4 // фиксировано: при разном -workers прогоны несопоставимы
 )
 
 // format описывает режим записи ответов: суффикс имени бенчмарка, флаг, режим
@@ -55,7 +52,7 @@ var counts = []int{1, 1_000, 10_000}
 // Подтесты вида BenchmarkRun/1/json и BenchmarkRun/10000/pb повторяют прогон одного
 // сочетания: так замеряется отдельный режим без прогона остальных.
 func BenchmarkRun(b *testing.B) {
-	bin := filepath.Join(b.TempDir(), binName)
+	bin := filepath.Join(b.TempDir(), "poster-bench")
 
 	out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput()
 	if err != nil {
@@ -85,7 +82,7 @@ func BenchmarkRun(b *testing.B) {
 func run(b *testing.B, bin, url, dir string, f format, count int) {
 	// Каталог ответов бинарник создаёт соседним с каталогом заявок и всегда под
 	// неизменным именем, поэтому путь берётся от того же родителя.
-	res := filepath.Join(filepath.Dir(dir), resName)
+	res := filepath.Join(filepath.Dir(dir), res)
 
 	b.SetBytes(int64(count) * 4 * consts.KB)
 	b.ReportAllocs()
@@ -127,12 +124,12 @@ func check(b *testing.B, out, res string, f format, count int) {
 
 	if f.mask == config.FormatJSONL {
 		// Все ответы складываются в один общий файл.
-		info, err := os.Stat(filepath.Join(res, jsonlName))
+		info, err := os.Stat(filepath.Join(res, write.JSONLFile))
 		if err != nil {
 			b.Fatalf("общий файл: %v", err)
 		}
 		if info.Size() == 0 {
-			b.Fatalf("общий файл %s пуст", jsonlName)
+			b.Fatalf("общий файл %s пуст", write.JSONLFile)
 		}
 		return
 	}
