@@ -1,3 +1,4 @@
+// Имитация HTTP сервера.
 package server
 
 import (
@@ -5,13 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
-	"testing"
 )
 
 // Status отвечает фиксированным статусом и телом.
-func Status(tb testing.TB, status int, body string) (*httptest.Server, *atomic.Int64) {
-	tb.Helper()
-
+func Status(status int, body string) (*httptest.Server, *atomic.Int64) {
 	var served atomic.Int64
 
 	server := httptest.NewServer(
@@ -23,15 +21,12 @@ func Status(tb testing.TB, status int, body string) (*httptest.Server, *atomic.I
 			_, _ = io.WriteString(w, body)
 		}),
 	)
-	tb.Cleanup(server.Close)
 
 	return server, &served
 }
 
 // Echo отвечает 200 эхом тела и считает принятые запросы.
-func Echo(tb testing.TB) (*httptest.Server, *atomic.Int64) {
-	tb.Helper()
-
+func Echo() (*httptest.Server, *atomic.Int64) {
 	var served atomic.Int64
 
 	server := httptest.NewServer(
@@ -49,7 +44,6 @@ func Echo(tb testing.TB) (*httptest.Server, *atomic.Int64) {
 			_, _ = w.Write(body)
 		}),
 	)
-	tb.Cleanup(server.Close)
 
 	return server, &served
 }
@@ -58,9 +52,7 @@ func Echo(tb testing.TB) (*httptest.Server, *atomic.Int64) {
 //
 // Ответ не пишется вовсе, поэтому вызывающий обязан закрыть release раньше, чем сработает
 // Cleanup закрывающий сервер: httptest.Server.Close ждёт возврата хендлеров.
-func Blocked(tb testing.TB) (*httptest.Server, chan struct{}, chan struct{}) {
-	tb.Helper()
-
+func Blocked() (*httptest.Server, chan struct{}, chan struct{}) {
 	inflight := make(chan struct{}, 1)
 	release := make(chan struct{})
 
@@ -73,7 +65,6 @@ func Blocked(tb testing.TB) (*httptest.Server, chan struct{}, chan struct{}) {
 			<-release
 		}),
 	)
-	tb.Cleanup(server.Close)
 
 	return server, inflight, release
 }

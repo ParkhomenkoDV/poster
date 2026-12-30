@@ -31,7 +31,9 @@ func BenchmarkRequest(b *testing.B) {
 		}
 	}
 
-	stub, _ := server.Echo(b)
+	server, _ := server.Echo()
+	defer server.Close()
+
 	ctx := b.Context()
 
 	for _, s := range sizes {
@@ -51,7 +53,7 @@ func BenchmarkRequest(b *testing.B) {
 			buf := &bytes.Buffer{}
 
 			// Один запрос прогревает соединение, иначе первый замер включает handshake TCP.
-			if _, _, err := Request(ctx, stub.URL, client, payload, buf); err != nil {
+			if _, _, err := Request(ctx, server.URL, client, payload, buf); err != nil {
 				b.Fatalf("прогрев соединения: %v", err)
 			}
 
@@ -60,7 +62,7 @@ func BenchmarkRequest(b *testing.B) {
 			b.ResetTimer()
 
 			for b.Loop() {
-				if _, _, err := Request(ctx, stub.URL, client, payload, buf); err != nil {
+				if _, _, err := Request(ctx, server.URL, client, payload, buf); err != nil {
 					b.Fatalf("sendRequest: %v", err)
 				}
 			}
