@@ -20,10 +20,6 @@ import (
 	"poster/internal/utils"
 )
 
-const (
-	workers = 4 // фиксировано: при разном -workers прогоны несопоставимы
-)
-
 // format описывает режим записи ответов: суффикс имени бенчмарка, флаг, режим
 // и расширение файла на диске.
 type format struct {
@@ -42,15 +38,15 @@ var formats = []format{
 // counts — числа заявок в прогоне.
 var counts = []int{1, 1_000, 10_000}
 
-// BenchmarkRun измеряет стоимость обработки заявок: прогон собранного бинарника
-// на каждое сочетание числа заявок и флага формата.
+// workers - значения воркеров при прогоне.
+var workers = []int{1, 16, 32, 64, 128}
+
+// BenchmarkRun измеряет стоимость обработки заявок:
+// прогон собранного бинарника на каждое сочетание числа заявок, количества воркеров и флага формата.
 //
 // Бинарник, сервер и заявки готовятся один раз на весь прогон. Замер идёт по
 // процессу целиком, включая старт рантайма и инициализацию, — для CLI это часть
 // цены прогона.
-//
-// Подтесты вида BenchmarkRun/1/json и BenchmarkRun/10000/pb повторяют прогон одного
-// сочетания: так замеряется отдельный режим без прогона остальных.
 func BenchmarkRun(b *testing.B) {
 	bin := filepath.Join(b.TempDir(), "poster-bench")
 
@@ -60,7 +56,7 @@ func BenchmarkRun(b *testing.B) {
 	}
 
 	srv, _ := server.Duration(500 * time.Microsecond)
-	defer srv.Close()
+	b.Cleanup(srv.Close)
 
 	dir := b.TempDir()
 
@@ -70,16 +66,18 @@ func BenchmarkRun(b *testing.B) {
 			b.Fatal(err)
 		}
 
-		for _, f := range formats {
-			b.Run(strconv.Itoa(count)+"/"+f.suffix, func(b *testing.B) {
-				run(b, bin, srv.URL, dir, f, count)
-			})
+		for _, w := range workers {
+			for _, f := range formats {
+				b.Run(strconv.Itoa(count)+"/"+strconv.Itoa(w)+"/"+f.suffix, func(b *testing.B) {
+					run(b, bin, srv.URL, dir, f, count, w)
+				})
+			}
 		}
 	}
 }
 
 // run повторяет один прогон бинарника над одной директорией заявок.
-func run(b *testing.B, bin, url, dir string, f format, count int) {
+func run(b *testing.B, bin, url, dir string, f format, count, w int) {
 	// Каталог ответов бинарник создаёт соседним с каталогом заявок и всегда под
 	// неизменным именем, поэтому путь берётся от того же родителя.
 	res := filepath.Join(filepath.Dir(dir), res)
@@ -100,7 +98,7 @@ func run(b *testing.B, bin, url, dir string, f format, count int) {
 			"-url", url,
 			"-req", dir,
 			f.flag,
-			"-workers", strconv.Itoa(workers),
+			"-workers", strconv.Itoa(w),
 		).CombinedOutput()
 		if err != nil {
 			b.Fatalf("прогон: %v: %s", err, truncate(string(out)))
