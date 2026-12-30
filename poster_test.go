@@ -442,7 +442,7 @@ func TestMainNoRequests(t *testing.T) {
 	}
 
 	logData := readFile(t, filepath.Join(dir, "log.json"))
-	if strings.Contains(logData, "не найдено JSON файлов") {
+	if !strings.Contains(logData, "не найдено JSON файлов") {
 		t.Errorf("в логе нет сообщения о пустом каталоге: %s", truncate(logData))
 	}
 }
