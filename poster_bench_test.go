@@ -25,8 +25,8 @@ import (
 type format struct {
 	suffix string
 	flag   string
-	mask   config.Format
 	ext    string
+	mask   config.Format
 }
 
 var formats = []format{

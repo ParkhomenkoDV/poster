@@ -132,8 +132,8 @@ func TestWriterPool(t *testing.T) {
 func TestAppendJSONLine(t *testing.T) {
 	tests := []struct {
 		name string
-		body []byte
 		want string
+		body []byte
 	}{
 		{
 			name: "json уплотняется",

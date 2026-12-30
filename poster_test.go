@@ -239,8 +239,8 @@ func TestMainFormatJSONL(t *testing.T) {
 	for i, line := range lines {
 		var rec struct {
 			Name   string          `json:"name"`
-			Status int             `json:"status"`
 			Body   json.RawMessage `json:"body"`
+			Status int             `json:"status"`
 		}
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
 			t.Fatalf("строка %d: разбор %q: %v", i, truncate(line), err)
