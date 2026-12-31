@@ -4,9 +4,10 @@ package main
 //
 // Бинарник собирается один раз на весь прогон тестов и запускается как подпроцесс
 // против httptest-серверов-фикстур из internal/server. Проверяются контракты, видимые
-// пользователю: форматы записи ответов (-json/-pb/-jsonl/-indent), флаги (-valid,
-// -log), коды завершения (0/1), поведение на бракованных заявках, серверных ошибках,
-// таймауте и на сигнале.
+// пользователю:
+// запись ответов в .jsonl,
+// флаги (-valid, -log),
+// коды завершения (0/1), поведение на бракованных заявках, серверных ошибках, таймауте и на сигнале.
 
 import (
 	"bufio"
@@ -160,7 +161,7 @@ func TestMainFormatJSON(t *testing.T) {
 
 	req, res := makeReqDir(t, 128, 2)
 
-	code, out := runMain(t, "-url", srv.URL, "-req", req, "-json", "-workers", "1")
+	code, out := runMain(t, "-url", srv.URL, "-req", req, "-workers", "1")
 
 	if code != exitOK {
 		t.Fatalf("код %d, ожидался 0: %s", code, truncate(out))
@@ -188,59 +189,13 @@ func TestMainFormatJSON(t *testing.T) {
 	}
 }
 
-// TestMainFormatCombined фиксирует: форматы разрешены вместе и пишут в один
-// каталог ответов без взаимного вмешательства.
-func TestMainFormatCombined(t *testing.T) {
-	srv, _ := server.Status(200, `{"key":"value"}`)
-	t.Cleanup(srv.Close)
-
-	req, res := makeReqDir(t, 128, 1)
-
-	code, out := runMain(t, "-url", srv.URL, "-req", req, "-json", "-pb", "-jsonl", "-workers", "1")
-
-	if code != exitOK {
-		t.Fatalf("код %d, ожидался 0: %s", code, truncate(out))
-	}
-
-	if _, err := os.Stat(filepath.Join(res, "0.json")); err != nil {
-		t.Errorf("нет файла %s: %v", "0.json", err)
-	}
-}
-
-func TestMainFormatNoneLeavesNoResponses(t *testing.T) {
-	srv, served := server.Echo()
-	t.Cleanup(srv.Close)
-
-	req, res := makeReqDir(t, 128, 1)
-
-	code, out := runMain(t, "-url", srv.URL, "-req", req, "-workers", "1")
-
-	if code != exitOK {
-		t.Fatalf("код %d, ожидался 0: %s", code, truncate(out))
-	}
-	if s := parseSummary(t, out); s.success != 1 {
-		t.Errorf("итог %+v: ожидался 1 успех", s)
-	}
-	if int(served.Load()) != 1 {
-		t.Errorf("запрос не ушёл: сервер получил %d", served.Load())
-	}
-
-	entries, err := os.ReadDir(res)
-	if err != nil {
-		t.Fatalf("каталог ответов: %v", err)
-	}
-	if len(entries) != 0 {
-		t.Errorf("без флагов формата на диске %d файлов, ожидалось 0", len(entries))
-	}
-}
-
 func TestMainIndent(t *testing.T) {
 	srv, _ := server.Status(200, `{"a":{"b":1}}`)
 	t.Cleanup(srv.Close)
 
 	req, res := makeReqDir(t, 128, 1)
 
-	code, out := runMain(t, "-url", srv.URL, "-req", req, "-json", "-indent", "-workers", "1")
+	code, out := runMain(t, "-url", srv.URL, "-req", req, "-indent", "-workers", "1")
 
 	if code != exitOK {
 		t.Fatalf("код %d, ожидался 0: %s", code, truncate(out))
@@ -283,7 +238,7 @@ func TestMainValid(t *testing.T) {
 
 			req, res := makeReqDir(t, 128, 1)
 
-			code, out := runMain(t, "-url", srv.URL, "-req", req, "-valid", "-json", "-workers", "1")
+			code, out := runMain(t, "-url", srv.URL, "-req", req, "-valid", "-workers", "1")
 
 			if code != exitOK {
 				t.Fatalf("код %d, ожидался 0: %s", code, truncate(out))
@@ -309,7 +264,7 @@ func TestMainNon2xxIsFileError(t *testing.T) {
 	req, _ := makeReqDir(t, 128, 1)
 
 	dir := t.TempDir()
-	code, out := runIn(t, dir, "-url", srv.URL, "-req", req, "-json", "-log", "error", "-workers", "1")
+	code, out := runIn(t, dir, "-url", srv.URL, "-req", req, "-log", "error", "-workers", "1")
 
 	// Ошибки отдельных файлов код завершения не меняют.
 	if code != exitOK {
@@ -337,7 +292,7 @@ func TestMainInvalidRequestIsFileError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code, out := runMain(t, "-url", srv.URL, "-req", req, "-json", "-workers", "1")
+	code, out := runMain(t, "-url", srv.URL, "-req", req, "-workers", "1")
 
 	if code != exitOK {
 		t.Fatalf("код %d, ожидался 0: %s", code, truncate(out))
@@ -411,7 +366,7 @@ func TestMainInterrupt(t *testing.T) {
 
 	cmd := exec.Command(
 		mainBinary(t),
-		"-url", srv.URL, "-req", req, "-json", "-workers", "1", "-timeout", "30",
+		"-url", srv.URL, "-req", req, "-workers", "1", "-timeout", "30",
 	)
 	cmd.Dir = t.TempDir()
 	cmd.WaitDelay = 5 * time.Second
@@ -457,7 +412,7 @@ func TestMainTimeoutIsFileError(t *testing.T) {
 	req, _ := makeReqDir(t, 128, 1)
 
 	dir := t.TempDir()
-	code, out := runIn(t, dir, "-url", srv.URL, "-req", req, "-json", "-timeout", "1", "-log", "error", "-workers", "1")
+	code, out := runIn(t, dir, "-url", srv.URL, "-req", req, "-timeout", "1", "-log", "error", "-workers", "1")
 
 	if code != exitOK {
 		t.Fatalf("код %d, ожидался 0: %s", code, truncate(out))
@@ -482,7 +437,7 @@ func TestMainLogWrittenToFile(t *testing.T) {
 
 	dir := t.TempDir()
 
-	code, out := runIn(t, dir, "-url", srv.URL, "-req", req, "-json", "-log", "info", "-workers", "1")
+	code, out := runIn(t, dir, "-url", srv.URL, "-req", req, "-log", "info", "-workers", "1")
 
 	if code != exitOK {
 		t.Fatalf("код %d, ожидался 0: %s", code, truncate(out))

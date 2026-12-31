@@ -159,13 +159,13 @@ func TestNew(t *testing.T) {
 		{
 			name:     "success dir",
 			res:      "answers",
-			args:     []string{"-req", "requests", "-json"},
+			args:     []string{"-req", "requests"},
 			wantDirs: 0, // в requests нет json-файлов
 		},
 		{
 			name:     "success json file",
 			res:      "answers",
-			args:     []string{"-req", jsonFile, "-json", "-pb", "-timeout", "10", "-workers", "2"},
+			args:     []string{"-req", jsonFile, "-timeout", "10", "-workers", "2"},
 			wantDirs: 1,
 		},
 		{
@@ -174,13 +174,13 @@ func TestNew(t *testing.T) {
 			args:     []string{"-req", "requests"},
 			wantDirs: 0,
 		},
-		{name: "empty res", res: "", args: []string{"-req", "requests", "-json"}, wantErr: ErrEmptyRes},
-		{name: "empty req", res: "answers", args: []string{"-req", "", "-json"}, wantErr: ErrEmptyReq},
-		{name: "nonexistent req", res: "answers", args: []string{"-req", "nope", "-json"}, wantErr: os.ErrNotExist},
-		{name: "zero timeout", res: "answers", args: []string{"-req", "requests", "-json", "-timeout", "0"}, wantErr: ErrInvalidTimeout},
-		{name: "zero workers", res: "answers", args: []string{"-req", "requests", "-json", "-workers", "0"}, wantErr: ErrInvalidWorkers},
-		{name: "bad log", res: "answers", args: []string{"-req", "requests", "-json", "-log", "verbose"}, wantErr: ErrInvalidLog},
-		{name: "bad url", res: "answers", args: []string{"-req", "requests", "-json", "-url", "://bad"}, wantErr: ErrInvalidURL},
+		{name: "empty res", res: "", args: []string{"-req", "requests"}, wantErr: ErrEmptyRes},
+		{name: "empty req", res: "answers", args: []string{"-req", ""}, wantErr: ErrEmptyReq},
+		{name: "nonexistent req", res: "answers", args: []string{"-req", "nope"}, wantErr: os.ErrNotExist},
+		{name: "zero timeout", res: "answers", args: []string{"-req", "requests", "-timeout", "0"}, wantErr: ErrInvalidTimeout},
+		{name: "zero workers", res: "answers", args: []string{"-req", "requests", "-workers", "0"}, wantErr: ErrInvalidWorkers},
+		{name: "bad log", res: "answers", args: []string{"-req", "requests", "-log", "verbose"}, wantErr: ErrInvalidLog},
+		{name: "bad url", res: "answers", args: []string{"-req", "requests", "-url", "://bad"}, wantErr: ErrInvalidURL},
 	}
 
 	for _, test := range tests {
@@ -208,7 +208,7 @@ func TestNew(t *testing.T) {
 	}
 
 	t.Run("req is txt file", func(t *testing.T) {
-		os.Args = []string{"cmd", "-req", txtFile, "-json"}
+		os.Args = []string{"cmd", "-req", txtFile}
 		_, err := New("answers")
 		if err == nil || !strings.Contains(err.Error(), "must be a directory or a .json file") {
 			t.Fatalf("err = %v, want 'must be a directory or a .json file'", err)
@@ -216,7 +216,7 @@ func TestNew(t *testing.T) {
 	})
 
 	t.Run("res equals req", func(t *testing.T) {
-		os.Args = []string{"cmd", "-req", "requests", "-json"}
+		os.Args = []string{"cmd", "-req", "requests"}
 		_, err := New("requests")
 		if !errors.Is(err, ErrResEqReq) {
 			t.Fatalf("err = %v, want %v", err, ErrResEqReq)
@@ -224,7 +224,7 @@ func TestNew(t *testing.T) {
 	})
 
 	t.Run("log normalized in result", func(t *testing.T) {
-		os.Args = []string{"cmd", "-req", "requests", "-json", "-log", "WARN"}
+		os.Args = []string{"cmd", "-req", "requests", "-log", "WARN"}
 		cfg, err := New("answers")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -244,7 +244,7 @@ func TestNew(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		os.Args = []string{"cmd", "-req", reqDir, "-json"}
+		os.Args = []string{"cmd", "-req", reqDir}
 		cfg, err := New("answers")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -255,7 +255,7 @@ func TestNew(t *testing.T) {
 	})
 
 	t.Run("req with trailing slash", func(t *testing.T) {
-		os.Args = []string{"cmd", "-req", "requests/", "-json"}
+		os.Args = []string{"cmd", "-req", "requests/"}
 		cfg, err := New("answers")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)

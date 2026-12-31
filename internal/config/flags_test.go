@@ -46,16 +46,6 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name: "json format only",
-			args: []string{"-json"},
-			want: Flags{
-				URL:     "http://localhost:8080/execute",
-				req:     "requests",
-				Timeout: 5,
-				Workers: uint64(runtime.NumCPU()),
-			},
-		},
-		{
 			name: "zero timeout is parsed (validated later)",
 			args: []string{"-timeout", "0"},
 			want: Flags{

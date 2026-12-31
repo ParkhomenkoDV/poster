@@ -9,7 +9,7 @@ import (
 	"poster/internal/config"
 )
 
-// TestWrite проверяет запись тела во все режимы маски форматов.
+// TestWrite проверяет запись тела ответа в файл директории ответа.
 func TestWrite(t *testing.T) {
 	body := []byte(`{"ok":true}`)
 

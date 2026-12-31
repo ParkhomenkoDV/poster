@@ -20,10 +20,9 @@ import (
 )
 
 // format описывает режим записи ответов:
-// суффикс имени бенчмарка, флаг, режим и расширение файла на диске.
+// суффикс имени бенчмарка и расширение файла на диске.
 type format struct {
 	suffix string
-	flag   string
 	ext    string
 }
 
@@ -61,7 +60,7 @@ func BenchmarkRun(b *testing.B) {
 		for _, w := range workers {
 
 			b.Run(fmt.Sprintf("json:%d/workers%d", count, w), func(b *testing.B) {
-				run(b, bin, srv.URL, dir, format{suffix: "json", flag: "-json", ext: ".json"}, count, w)
+				run(b, bin, srv.URL, dir, format{suffix: "json", ext: ".json"}, count, w)
 			})
 
 		}
@@ -79,8 +78,8 @@ func run(b *testing.B, bin, url, dir string, f format, count, w int) {
 	b.ResetTimer()
 
 	for b.Loop() {
-		// Каталог ответов чистый на каждую итерацию: имена .json и .pb не пересекаются,
-		// и без очистки следующий режим насчитал бы файлы предыдущего.
+		// Каталог ответов чистый на каждую итерацию:
+		// без очистки следующий итерация насчитала бы файлы предыдущей.
 		if err := os.RemoveAll(res); err != nil {
 			b.Fatalf("очистка %s: %v", res, err)
 		}
@@ -89,7 +88,6 @@ func run(b *testing.B, bin, url, dir string, f format, count, w int) {
 			bin,
 			"-url", url,
 			"-req", dir,
-			f.flag,
 			"-workers", strconv.Itoa(w),
 		).CombinedOutput()
 		if err != nil {

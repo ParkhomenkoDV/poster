@@ -42,8 +42,8 @@ func testConfig(t *testing.T, args ...string) config.Config {
 	return cfg
 }
 
-// TestPost проверяет раздачу файлов воркерам: результаты по каждому файлу,
-// сохранённые ответы и режим без записи.
+// TestPost проверяет раздачу файлов воркерам:
+// результаты по каждому файлу и сохранение ответов на диске.
 func TestPost(t *testing.T) {
 	dir := t.TempDir()
 
@@ -61,7 +61,7 @@ func TestPost(t *testing.T) {
 		srv, served := server.Echo()
 		defer srv.Close()
 
-		cfg := testConfig(t, "-url", srv.URL, "-req", dir, "-json", "-workers", "2")
+		cfg := testConfig(t, "-url", srv.URL, "-req", dir, "-workers", "2")
 		cfg.Res = t.TempDir()
 
 		httpClient := testClient(5 * time.Second)
@@ -100,7 +100,7 @@ func TestPost(t *testing.T) {
 		srv, served := server.Echo()
 		defer srv.Close()
 
-		cfg := testConfig(t, "-url", srv.URL, "-req", bad, "-json", "-workers", "1")
+		cfg := testConfig(t, "-url", srv.URL, "-req", bad, "-workers", "1")
 		cfg.Res = t.TempDir()
 
 		httpClient := testClient(5 * time.Second)
@@ -115,22 +115,6 @@ func TestPost(t *testing.T) {
 		}
 		if got := served.Load(); got != 0 {
 			t.Errorf("сервер получил %d запросов, ожидалось 0", got)
-		}
-	})
-
-	t.Run("формат none не пишет файлов", func(t *testing.T) {
-		srv, _ := server.Echo()
-		defer srv.Close()
-
-		cfg := testConfig(t, "-url", srv.URL, "-req", dir, "-workers", "2")
-		cfg.Res = t.TempDir()
-
-		entries, err := os.ReadDir(cfg.Res)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(entries) != 0 {
-			t.Errorf("каталог не пуст: %d файлов", len(entries))
 		}
 	})
 
@@ -153,8 +137,8 @@ func TestPost(t *testing.T) {
 	})
 }
 
-// TestWork проверяет воркер напрямую: результат содержит статус и тело,
-// а при отключённой записи файлов прогон не создаёт их.
+// TestWork проверяет воркер напрямую:
+// результат содержит статус и тело, а тело ответа сохраняется в директорию.
 func TestWork(t *testing.T) {
 	dir := t.TempDir()
 	req, err := utils.MakeJSONWithSize(consts.KB)
@@ -201,12 +185,12 @@ func TestWork(t *testing.T) {
 		t.Errorf("размер файла = %d, ожидалось %d", res.FileSize, len(req))
 	}
 
-	entries, err := os.ReadDir(cfg.Res)
+	saved, err := os.ReadFile(filepath.Join(cfg.Res, res.FileName))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("чтение сохраненного ответа: %v", err)
 	}
-	if len(entries) != 0 {
-		t.Errorf("каталог не пуст: %d файлов", len(entries))
+	if string(saved) != string(req) {
+		t.Error("сохрененное тело не совпало с телом заявки")
 	}
 }
 

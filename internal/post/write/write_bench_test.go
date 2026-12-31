@@ -8,7 +8,7 @@ import (
 	"poster/internal/utils"
 )
 
-// BenchmarkWrite измеряет запись ответа в файловый режим json: сериализация с диска.
+// BenchmarkWrite измеряет запись тела ответа в файл директории.
 func BenchmarkWrite(b *testing.B) {
 	dir := b.TempDir()
 

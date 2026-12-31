@@ -8,7 +8,7 @@ import (
 
 // BenchmarkParse измеряет разбор аргументов командной строки.
 func BenchmarkParse(b *testing.B) {
-	args := []string{"-url", "http://localhost:8080/execute", "-req", "requests", "-json", "-workers", "4"}
+	args := []string{"-url", "http://localhost:8080/execute", "-req", "requests", "-workers", "4"}
 
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -97,7 +97,7 @@ func BenchmarkNew(b *testing.B) {
 	b.ResetTimer()
 
 	for b.Loop() {
-		os.Args = []string{"cmd", "-req", "requests", "-json", "-workers", "2"}
+		os.Args = []string{"cmd", "-req", "requests", "-workers", "2"}
 		if _, err := New("responses"); err != nil {
 			b.Fatal(err)
 		}
