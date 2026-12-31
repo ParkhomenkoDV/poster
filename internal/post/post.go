@@ -48,7 +48,7 @@ func Post(ctx context.Context, cfg config.Config, client *http.Client) []result 
 	tasks := make(chan string, queue)
 	results := make(chan result, queue)
 
-	bar := progress.New(time.Second, "📁 POST:", 50, uint64(len(cfg.Dirs)), true, true, false)
+	bar := progress.New(time.Second, "📁 POST:", 30, uint64(len(cfg.Dirs)), true, true, false)
 	stopBar := bar.Start(context.Background())
 	defer stopBar()
 

@@ -163,7 +163,7 @@ func TestWork(t *testing.T) {
 	tasks <- path
 	close(tasks)
 
-	bar := progress.New(time.Second, "bench:", 50, 1, false, false, false)
+	bar := progress.New(time.Second, "bench:", 30, 1, false, false, false)
 	stop := bar.Start(t.Context())
 	defer stop()
 
@@ -216,7 +216,7 @@ func TestWorkInvalidResponse(t *testing.T) {
 	tasks <- path
 	close(tasks)
 
-	bar := progress.New(time.Second, "bench:", 50, 1, false, false, false)
+	bar := progress.New(time.Second, "bench:", 30, 1, false, false, false)
 	stop := bar.Start(t.Context())
 	defer stop()
 
